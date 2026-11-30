@@ -4,6 +4,73 @@ All notable changes to this project will be documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.12.0
+
+Issues [#63](https://github.com/ccisnedev/modular_cli_sdk/issues/63),
+[#62](https://github.com/ccisnedev/modular_cli_sdk/issues/62),
+[#61](https://github.com/ccisnedev/modular_cli_sdk/issues/61) and
+[#42](https://github.com/ccisnedev/modular_cli_sdk/issues/42).
+
+### Changed
+
+- **`upgrade --apply` cannot leave a broken installation
+  ([#63](https://github.com/ccisnedev/modular_cli_sdk/issues/63)).** The
+  archive is extracted into a staging directory, `bin/<binary>` must be in
+  it, and `verifyAfterInstall` runs the **staged** binary: a non-zero exit is
+  a failure, not only a failure to start. Only then is the running
+  executable moved aside to `<exe>.bak` and the staged tree copied over the
+  installation. If anything fails after that, the executable is put back and
+  the error says the previous version was restored. `<exe>.bak` is deleted
+  only after success (a locked one is still left for the next upgrade).
+  Every failure is a `CommandException` with id `upgrade-failed` and a
+  non-zero exit code. The executable is now moved aside on Linux too.
+  Not covered: if copying into the installation fails halfway, `assets/` may
+  be left mixed; only the executable is restored
+- **A failed upgrade no longer prints `Already on the latest version`**
+  (nor `✓ Upgraded`): the failure case of `UpgradeOutput` (new `failed`
+  field) says the upgrade did not complete, and the error follows
+- **Windows archive extraction is pure Dart**, through the new `archive`
+  dependency. `powershell Expand-Archive` is gone: launched from PowerShell 7,
+  it inherited a `PSModulePath` it could not load and failed silently with
+  exit code 0. An archive that is not a zip, or has an entry outside the
+  destination, is an error
+- **`upgrade` without a `tagPrefix` compares semver**
+  ([#62](https://github.com/ccisnedev/modular_cli_sdk/issues/62)), like the
+  `tagPrefix` path always did, instead of only checking that the versions
+  differ: a current version ahead of the latest release (a downgrade) is
+  nothing to do, with the reason `Current version X is newer than the latest
+  release Y.` A version that does not parse as semver, on either side, is
+  `release-lookup-failed` (exit 2) on both paths. The doctor `release` check
+  and `upgrade --plan` decide through the same function and agree
+- **Windows `uninstall` says what it does**
+  ([#61](https://github.com/ccisnedev/modular_cli_sdk/issues/61)). The
+  deletion step is `schedule`, in the plan and in the outcome, and the text
+  reads `Uninstall scheduled: <dir> will be removed after this process
+  exits. Restart your terminal to apply PATH changes.` (the JSON result
+  gains `"scheduled": true`). Linux is unchanged: `delete` and
+  `Uninstalled. ...`. The cleanup script has a unique path per run, and an
+  executable that exists but cannot be renamed aside fails the step with
+  `uninstall-failed` (no script is started; the message says PATH was
+  already updated and the installation was left in place)
+- **Linux `uninstall` removes the PATH symlink**
+  ([#42](https://github.com/ccisnedev/modular_cli_sdk/issues/42)):
+  `~/.local/bin/<binary>`, if and only if it is a symlink to
+  `<installDir>/bin/<binary>`, shown in the plan as its own `unlink` step
+  and only when it applies. A regular file or a link to anything else is left
+  alone, and a missing link is not an error. `UninstallCommand` takes an
+  optional `home` for tests
+
+### For custom `PlatformOps` implementations
+
+- `PlatformOps` has a new member, `bool get defersDeletion`: true when
+  `scheduleDeletion` only schedules the removal for after the process exits
+  (Windows), false when the directory is gone by the time it returns
+  (Linux). A class that `implements PlatformOps` must add it
+- `expandArchive` is now asked to extract into a staging directory, not into
+  the installation, and `runPostInstall` is run against that staging
+  directory
+- `WindowsPlatformOps` gains an optional `launchScript` (a seam for tests)
+
 ## 0.11.0
 
 Issue [#52](https://github.com/macss-dev/modular_cli_sdk/issues/52).

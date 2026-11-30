@@ -55,18 +55,21 @@ Future<void> _waitUntilGone(
 void main() {
   late Directory tempRoot;
 
+  /// Every script the ops under test started, in order.
+  final launched = <String>[];
+
   setUp(() {
     tempRoot = Directory.systemTemp.createTempSync('mcs_win_cleanup_test_');
   });
 
   tearDown(() async {
-    // Every test shares one script path (`cx.exe_cleanup.cmd` in the temp
-    // directory). A script still finishing from one test would otherwise
-    // run its closing `del "%~f0"` against the next test's freshly written
-    // script, so each test waits for its own script to be gone first.
-    await _waitUntilGone(
-      File(p.join(Directory.systemTemp.path, 'cx.exe_cleanup.cmd')),
-    );
+    // A script still finishing when the test body returns would still be
+    // holding the directory this tears down, so wait for every script this
+    // test started to be gone first.
+    for (final script in launched) {
+      await _waitUntilGone(File(script));
+    }
+    launched.clear();
     if (tempRoot.existsSync()) {
       try {
         tempRoot.deleteSync(recursive: true);
@@ -82,6 +85,10 @@ void main() {
         binaryName: 'cx.exe',
         assetName: 'cx-windows.zip',
         currentExecutable: currentExecutable,
+        launchScript: (path) {
+          launched.add(path);
+          return WindowsPlatformOps.launchDetached(path);
+        },
       );
 
   /// Holds an exclusive (no-share) handle on [file] for [lockMs] in a
@@ -146,17 +153,16 @@ void main() {
       ..writeAsStringSync('fake');
     final lockedFile = File(p.join(installDir.path, 'locked.bin'))
       ..writeAsStringSync('locked');
-    final script = File(
-      p.join(Directory.systemTemp.path, 'cx.exe_cleanup.cmd'),
-    );
-
     final locker = await lockFile(lockedFile, 16000);
 
     final clock = Stopwatch()..start();
     await ops(
       currentExecutable: fakeExe.path,
     ).scheduleDeletion(installDir.path);
-    await _waitUntilGone(script, timeout: const Duration(seconds: 15));
+    await _waitUntilGone(
+      File(launched.single),
+      timeout: const Duration(seconds: 15),
+    );
     clock.stop();
 
     expect(clock.elapsed, greaterThanOrEqualTo(const Duration(seconds: 10)));
@@ -175,9 +181,79 @@ void main() {
     ).scheduleDeletion(installDir.path);
 
     await _waitUntilGone(installDir);
-    await _waitUntilGone(
-      File(p.join(Directory.systemTemp.path, 'cx.exe_cleanup.cmd')),
+    await _waitUntilGone(File(launched.single));
+  });
+
+  test('U61-2 two consecutive calls write their scripts to different '
+      'paths', () async {
+    final installDir = Directory(p.join(tempRoot.path, 'install'))
+      ..createSync(recursive: true);
+    final started = <String>[];
+    final ops = WindowsPlatformOps(
+      binaryName: 'cx.exe',
+      assetName: 'cx-windows.zip',
+      currentExecutable: p.join(installDir.path, 'cx.exe'),
+      launchScript: (path) async => started.add(path),
     );
+
+    await ops.scheduleDeletion(installDir.path);
+    await ops.scheduleDeletion(installDir.path);
+
+    expect(started, hasLength(2));
+    expect(started[0], isNot(started[1]));
+    for (final path in started) {
+      expect(File(path).existsSync(), isTrue);
+      Directory(p.dirname(path)).deleteSync(recursive: true);
+    }
+  });
+
+  group('U61-3 a rename that fails stops the uninstall', () {
+    test('the executable cannot be moved aside: uninstall-failed, no script '
+        'started, installation left in place', () async {
+      final installDir = Directory(p.join(tempRoot.path, 'install'))
+        ..createSync(recursive: true);
+      final exe = File(p.join(installDir.path, 'cx.exe'))
+        ..writeAsStringSync('fake');
+      final started = <String>[];
+
+      // Held open without delete sharing, as a running image is.
+      final locker = await lockFile(exe, 6000);
+      final failure =
+          await WindowsPlatformOps(
+                binaryName: 'cx.exe',
+                assetName: 'cx-windows.zip',
+                currentExecutable: exe.path,
+                launchScript: (path) async => started.add(path),
+              )
+              .scheduleDeletion(installDir.path)
+              .then<Object?>((_) => null, onError: (e) => e);
+
+      expect(
+        failure,
+        isA<CommandException>()
+            .having((e) => e.id, 'id', 'uninstall-failed')
+            .having((e) => e.exitCode, 'exitCode', isNot(ExitCode.ok))
+            .having((e) => e.message, 'message', contains('PATH')),
+      );
+      expect(started, isEmpty);
+      expect(exe.existsSync(), isTrue);
+      expect(installDir.existsSync(), isTrue);
+      await locker.exitCode;
+    });
+
+    test('the executable is already gone and a .bak exists: proceeds as '
+        'before', () async {
+      final installDir = Directory(p.join(tempRoot.path, 'install'))
+        ..createSync(recursive: true);
+      File(p.join(installDir.path, 'cx.exe.bak')).writeAsStringSync('old');
+
+      await ops(
+        currentExecutable: p.join(installDir.path, 'cx.exe'),
+      ).scheduleDeletion(installDir.path);
+
+      expect(launched, hasLength(1));
+      await _waitUntilGone(installDir);
+    });
   });
 
   for (final special in [

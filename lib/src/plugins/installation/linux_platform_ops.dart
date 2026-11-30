@@ -25,6 +25,11 @@ class LinuxPlatformOps implements PlatformOps {
 
   final List<String> postInstallArguments;
 
+  /// Deleted synchronously: the directory is gone when [scheduleDeletion]
+  /// returns.
+  @override
+  bool get defersDeletion => false;
+
   @override
   Future<void> expandArchive(String archivePath, String destDir) async {
     final result = await Process.run('tar', [

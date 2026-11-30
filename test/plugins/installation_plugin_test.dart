@@ -135,11 +135,11 @@ void main() {
       expect(said, contains('1.1.0'));
     });
 
-    test('says when it extracts, and where', () async {
+    test('says when it extracts, and where it installs', () async {
       final said = await replace();
 
-      expect(said, contains('Extracting into'));
-      expect(said, contains(p.join(root.path, 'install')));
+      expect(said, contains('Extracting cx-windows.zip'));
+      expect(said, contains('Installing into ${p.join(root.path, 'install')}'));
     });
 
     test('in the order the work happens', () async {
@@ -158,13 +158,15 @@ void main() {
       expect(await replace(), contains('Verifying installation'));
     });
 
-    test('calls runPostInstall with the install directory', () async {
+    test('calls runPostInstall with the staging directory, not the '
+        'installation', () async {
       await replace();
 
-      expect(
-        ops.calls,
-        contains('runPostInstall(${p.join(root.path, 'install')})'),
+      final call = ops.calls.singleWhere(
+        (c) => c.startsWith('runPostInstall('),
       );
+      expect(call, endsWith('staging)'));
+      expect(call, isNot(contains(p.join(root.path, 'install'))));
     });
 
     // macss's own `runPostInstall` never inspects the child's exit code, but
@@ -205,23 +207,19 @@ void main() {
       );
     }, testOn: 'windows');
 
-    test(
-      'calls expandArchive with the downloaded archive and installDir',
-      () async {
-        await replace();
+    test('extracts the downloaded archive into a staging directory', () async {
+      await replace();
 
-        // The archive is downloaded into its own throwaway temp directory
-        // (cleaned up once perform() returns), not into installDir itself:
-        // only the extraction destination is installDir. The temp directory's
-        // exact name is randomized by createTempSync, so this matches on the
-        // asset name and the destination rather than the full source path.
-        final call = ops.calls.singleWhere(
-          (c) => c.startsWith('expandArchive('),
-        );
-        expect(call, contains('cx-windows.zip'));
-        expect(call, endsWith(', ${p.join(root.path, 'install')})'));
-      },
-    );
+      // The archive is downloaded into its own throwaway temp directory
+      // (cleaned up once perform() returns) and extracted into a staging
+      // directory beside it, never into installDir itself. The temp
+      // directory's exact name is randomized by createTempSync, so this
+      // matches on the asset name and the staging destination.
+      final call = ops.calls.singleWhere((c) => c.startsWith('expandArchive('));
+      expect(call, contains('cx-windows.zip'));
+      expect(call, endsWith('staging)'));
+      expect(call, isNot(contains(p.join(root.path, 'install'))));
+    });
   });
 
   group('UpgradeInput / UpgradeOutput', () {
@@ -608,11 +606,11 @@ void main() {
       expect(downloader.requested, ['https://dl/asset']);
       final call = ops.calls.singleWhere((c) => c.startsWith('expandArchive('));
       expect(call, contains(_platformAsset));
-      expect(call, endsWith(', ${installDir.path})'));
+      expect(call, endsWith('staging)'));
       // Verification runs by default, matching macss: this config sets no
       // `verifyAfterInstall`, so `CliInstallationConfig`'s own default (true)
       // must have carried all the way from the config to the step.
-      expect(ops.calls, contains('runPostInstall(${installDir.path})'));
+      expect(ops.calls.any((c) => c.startsWith('runPostInstall(')), isTrue);
     });
 
     test(

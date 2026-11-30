@@ -510,8 +510,9 @@ warns, including when the lookup itself fails, and never errors.
 
 `upgrade` and `uninstall` are ordinary `Command`s: `--plan` shows what would
 happen, `--apply` (with approval, or `--autoapprove`) does it, and a step that
-fails stops the run at that step with nothing rolled back, the same contract
-every command in this SDK already has. Looking up the release happens before
+fails stops the run at that step, the same contract every command in this SDK
+already has. `upgrade` adds its own safety on top (see below): a failed
+upgrade puts the running executable back. Looking up the release happens before
 either flag is branched on, so a failed lookup reports
 `release-lookup-failed` and exits `1` under `--plan` too, not only `--apply`.
 
@@ -573,6 +574,38 @@ and only the doctor `release` check's upgrade hint changes (it names
 `platform-not-supported` `CommandException` when the command actually runs,
 not at plugin construction, and any other command keeps working normally on
 such a platform.
+
+**How `upgrade --apply` replaces the installation.** The release archive
+is downloaded and extracted into a staging directory (Windows extraction is
+pure Dart, no PowerShell; Linux uses `tar`), and `bin/<executable>` must be
+in it. With `verifyAfterInstall` the **staged** binary is run with
+`postInstallArguments` and a non-zero exit fails the upgrade, all before the
+installation is touched. Only then is the running executable moved aside to
+`<exe>.bak` and the staged tree copied over the installation; if that fails,
+the executable is restored and the error says the previous version was
+restored. The backup is deleted only after success. Every failure is
+`upgrade-failed` with a non-zero exit, and a failed upgrade never prints
+`Already on the latest version` or `✓ Upgraded`. If copying fails halfway,
+`assets/` may be left mixed: only the executable is restored.
+
+**What `upgrade` decides.** The latest release is compared with the running
+version as semver, with or without `tagPrefix`. Equal is "Already on the
+latest version"; a running version ahead of the latest release is nothing to
+do (`Current version X is newer than the latest release Y.`), never a
+downgrade; a version that does not parse as semver is `release-lookup-failed`.
+The doctor `release` check decides the same way.
+
+**What `uninstall` does.** It unsets the CLI's `bin/` from PATH and removes
+the installation directory. On Windows the removal is deferred until the
+process exits, so the step is `schedule` in the plan and the result reads
+`Uninstall scheduled: <dir> will be removed after this process exits.`; if the
+running executable cannot be moved aside, the step fails with
+`uninstall-failed` and the installation is left in place (PATH has already
+been updated by then). On Linux the directory is deleted at once, and
+`~/.local/bin/<executable>` is removed too, as its own `unlink` step in the
+plan, but only when it is a symlink to `<installDir>/bin/<executable>`.
+A custom `PlatformOps` must implement `defersDeletion` to say which of the
+two it is.
 
 **What carried over unchanged.** The install directory is still derived from
 `Platform.resolvedExecutable`, never looked up on `PATH`: an upgrade always
@@ -737,14 +770,16 @@ escaping `run()` as an uncaught exception.
 ordinary `CommandException`, reported through the same envelope as any other
 command's (see [Error handling](#error-handling) above), not through a
 field of its own on `UpgradeOutput`/`UninstallOutput` (neither has one).
-`installation_plugin.dart` throws exactly two ids itself:
+`installation_plugin.dart` throws exactly these ids itself:
 
 | id | reported when |
 | --- | --- |
 | `release-lookup-failed` | the release source could not be queried, a release's tag does not parse as semver once `tagPrefix` is stripped, or (with `tagPrefix` set) no release with that prefix exists |
 | `asset-not-found` | the release found has no asset named for the current platform in `config.assets` |
+| `upgrade-failed` | the download, extraction, staged-binary check or installation failed; the previous executable is restored if it had been moved aside |
+| `uninstall-failed` | (Windows) the running executable could not be moved aside, so no removal was scheduled |
 
-`uninstall` never fails this way over PATH or the install directory: removing
+`uninstall` never fails over PATH or a missing install directory: removing
 an entry `PATH` does not contain, or an install directory that no longer
 exists, is a no-op, not an error, matching the installations both source CLIs
 actually run against.

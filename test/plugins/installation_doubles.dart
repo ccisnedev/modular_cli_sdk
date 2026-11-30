@@ -11,6 +11,7 @@ library;
 import 'dart:io';
 
 import 'package:modular_cli_sdk/modular_cli_sdk.dart';
+import 'package:path/path.dart' as p;
 
 /// Serves canned releases, and counts how each lookup method was asked:
 /// [latestRelease] (the no-`tagPrefix` path both macss and inquiry actually
@@ -76,6 +77,9 @@ class FakePlatformOps implements PlatformOps {
     this.scheduleDeletionError,
     this.runPostInstallError,
     this.postInstallResult,
+    this.stagedFiles,
+    this.onRunPostInstall,
+    this.defersDeletion = false,
   });
 
   @override
@@ -106,6 +110,18 @@ class FakePlatformOps implements PlatformOps {
   /// clean exit, matching a verification that passes.
   final ProcessResult? postInstallResult;
 
+  /// What [expandArchive] writes into the directory it is asked to extract
+  /// to, relative path to content. Defaults to a lone `bin/<binaryName>`, the
+  /// one file `upgrade` insists on finding in what it extracted.
+  final Map<String, String>? stagedFiles;
+
+  /// Called with the directory [runPostInstall] was asked to run, before it
+  /// answers: lets a test look at what is on disk at that moment.
+  final void Function(String installDir)? onRunPostInstall;
+
+  @override
+  final bool defersDeletion;
+
   /// Every call this fake received, in order, as a human-readable line,
   /// exactly macss's and inquiry's own `FakePlatformOps.calls` shape.
   final List<String> calls = [];
@@ -114,6 +130,12 @@ class FakePlatformOps implements PlatformOps {
   Future<void> expandArchive(String archivePath, String destDir) async {
     calls.add('expandArchive($archivePath, $destDir)');
     if (expandArchiveError != null) throw expandArchiveError!;
+    final files = stagedFiles ?? {'bin/$binaryName': 'the new binary'};
+    for (final entry in files.entries) {
+      File(p.joinAll([destDir, ...entry.key.split('/')]))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(entry.value);
+    }
   }
 
   @override
@@ -138,6 +160,7 @@ class FakePlatformOps implements PlatformOps {
           ? 'runPostInstall($installDir)'
           : 'runPostInstall($installDir, timeout: $timeout)',
     );
+    onRunPostInstall?.call(installDir);
     if (runPostInstallError != null) throw runPostInstallError!;
     return postInstallResult ?? ProcessResult(0, 0, '', '');
   }
