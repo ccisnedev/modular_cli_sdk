@@ -72,6 +72,7 @@ void main() {
           releases: [_release('v9.9.9', asset: _platformAsset)],
           downloader: downloader,
           platformOps: ops,
+          installDir: '${root.path}${Platform.pathSeparator}install',
           runningExecutable: runningExecutable.path,
         ),
         approver: (_) async {

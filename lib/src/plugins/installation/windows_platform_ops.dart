@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 
+import '../../command_exception.dart';
+import '../../exit_codes.dart';
 import 'cli_platform_ops.dart';
+
+/// Starts a written cleanup script. See [WindowsPlatformOps.launchScript].
+typedef ScriptLauncher = Future<void> Function(String scriptPath);
 
 /// Windows implementation of [PlatformOps].
 ///
 /// Extracted from macss's `WindowsPlatformOps` and inquiry's, which agreed on
-/// every operation: PowerShell for archive extraction and environment
-/// variables, and a rename-aside-then-detached-script dance for deleting a
+/// every operation: PowerShell for environment variables (archive extraction
+/// is pure Dart), and a rename-aside-then-detached-script dance for deleting a
 /// directory that contains the running executable.
 class WindowsPlatformOps implements PlatformOps {
   WindowsPlatformOps({
@@ -17,7 +23,9 @@ class WindowsPlatformOps implements PlatformOps {
     required this.assetName,
     this.postInstallArguments = const ['version'],
     String? currentExecutable,
-  }) : currentExecutable = currentExecutable ?? Platform.resolvedExecutable;
+    ScriptLauncher? launchScript,
+  }) : currentExecutable = currentExecutable ?? Platform.resolvedExecutable,
+       launchScript = launchScript ?? launchDetached;
 
   @override
   final String binaryName;
@@ -26,6 +34,11 @@ class WindowsPlatformOps implements PlatformOps {
   final String assetName;
 
   final List<String> postInstallArguments;
+
+  /// The running executable cannot be deleted from inside its own process, so
+  /// the removal is handed to a script that outlives it.
+  @override
+  bool get defersDeletion => true;
 
   /// The executable [scheduleDeletion] renames aside before scheduling the
   /// directory that contains it for deletion.
@@ -38,20 +51,50 @@ class WindowsPlatformOps implements PlatformOps {
   /// which the same reasoning already applies to.
   final String currentExecutable;
 
+  /// Starts the cleanup script once it is written. A seam for the tests: the
+  /// real one ([launchDetached]) outlives this process and deletes a
+  /// directory.
+  final ScriptLauncher launchScript;
+
+  /// Runs [scriptPath] with `cmd.exe`, detached from this process.
+  static Future<void> launchDetached(String scriptPath) async {
+    await Process.start('cmd.exe', [
+      '/c',
+      scriptPath,
+    ], mode: ProcessStartMode.detached);
+  }
+
+  /// Pure Dart, through `package:archive`: nothing is launched, so nothing in
+  /// this process's environment (PowerShell 7's `PSModulePath`, which a
+  /// Windows PowerShell child inherits and cannot load, silently extracting
+  /// nothing) can break it (issue #63).
+  ///
+  /// Throws if the archive cannot be read, or if an entry would land outside
+  /// [destDir].
   @override
   Future<void> expandArchive(String archivePath, String destDir) async {
-    final result = await Process.run('powershell', [
-      '-NoProfile',
-      '-Command',
-      'Expand-Archive -Path "$archivePath" -DestinationPath "$destDir" -Force',
-    ]);
-    if (result.exitCode != 0) {
-      throw ProcessException(
-        'powershell',
-        ['Expand-Archive'],
-        'Failed to extract archive: ${result.stderr}',
-        result.exitCode,
-      );
+    final archive = ZipDecoder().decodeBytes(
+      await File(archivePath).readAsBytes(),
+    );
+    // The decoder returns an empty archive for bytes that are not a zip at
+    // all; an archive with nothing in it is never a release.
+    if (archive.isEmpty) {
+      throw FormatException('$archivePath is not a zip archive, or is empty.');
+    }
+    final root = p.normalize(p.absolute(destDir));
+    for (final entry in archive) {
+      final target = p.normalize(p.join(root, entry.name));
+      if (!p.isWithin(root, target)) {
+        throw FormatException(
+          'Archive entry "${entry.name}" is outside the destination.',
+        );
+      }
+      if (entry.isFile) {
+        final file = File(target)..createSync(recursive: true);
+        await file.writeAsBytes(entry.content);
+      } else {
+        Directory(target).createSync(recursive: true);
+      }
     }
   }
 
@@ -91,30 +134,45 @@ class WindowsPlatformOps implements PlatformOps {
     );
   }
 
+  /// Moves the running executable aside, writes a cleanup script of its own
+  /// (a path unique to this call) and starts it detached.
+  ///
+  /// If the executable exists and cannot be renamed, nothing is started and
+  /// this throws `uninstall-failed`: the directory could not be removed, and
+  /// saying it was scheduled would be a lie. An executable that is already
+  /// gone (an earlier attempt renamed it) is not an error.
   @override
   Future<void> scheduleDeletion(String dir) async {
-    // Rename the running exe so the directory can be deleted.
     final currentExe = File(currentExecutable);
-    final bakPath = '$currentExecutable.bak';
-    try {
-      currentExe.renameSync(bakPath);
-    } on FileSystemException {
-      // Best effort: may already be renamed by an earlier attempt.
+    if (currentExe.existsSync()) {
+      try {
+        currentExe.renameSync('$currentExecutable.bak');
+      } on FileSystemException catch (e) {
+        throw CommandException(
+          id: 'uninstall-failed',
+          message:
+              'Could not move $currentExecutable aside, so $dir was not '
+              'scheduled for removal: ${e.message}. Your PATH was already '
+              'updated by the previous step; the installation was left in '
+              'place.',
+          exitCode: ExitCode.genericError,
+        );
+      }
     }
 
     // A temp batch script, to avoid cmd.exe quoting issues: Dart escapes "
     // in Process.start args, but cmd doesn't understand \". The directory
     // is written directly into the script rather than passed as an
-    // argument, for the same reason.
-    final bat = File(
-      p.join(Directory.systemTemp.path, '${binaryName}_cleanup.cmd'),
+    // argument, for the same reason. Its path is unique to this call, so two
+    // uninstalls (or one that overlaps a script still finishing) never
+    // overwrite each other's.
+    final scratch = Directory.systemTemp.createTempSync(
+      '${binaryName}_cleanup_',
     );
+    final bat = File(p.join(scratch.path, 'cleanup.cmd'));
     bat.writeAsStringSync(_cleanupScript(dir));
 
-    await Process.start('cmd.exe', [
-      '/c',
-      bat.path,
-    ], mode: ProcessStartMode.detached);
+    await launchScript(bat.path);
   }
 
   /// The cleanup script [scheduleDeletion] writes and runs.

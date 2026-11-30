@@ -427,38 +427,86 @@ class ReplaceInstallation implements Step {
   @override
   Future<Outcome> perform(StepContext context) async {
     final tempDir = Directory.systemTemp.createTempSync('cli_upgrade_');
+    final running = File(runningExecutable);
+    final backup = File('$runningExecutable.bak');
+    var movedAside = false;
     try {
       progress.writeln('Downloading $asset ($from → $to)...');
       final archiveFile = File(p.join(tempDir.path, asset));
       await downloader(downloadUrl, archiveFile.path);
 
-      if (Platform.isWindows) {
-        // The running executable cannot be overwritten in place, so it is
-        // moved aside first and cleaned up on the way out, or on the next
-        // upgrade, if the file is still locked.
-        final bak = File('$runningExecutable.bak');
-        if (bak.existsSync()) bak.deleteSync();
-        File(runningExecutable).renameSync(bak.path);
-      }
+      // Nothing below touches installDir until the new version has been
+      // extracted, found to contain its binary and, when asked, run.
+      final staging = Directory(p.join(tempDir.path, 'staging'))..createSync();
+      progress.writeln('Extracting $asset...');
+      await platformOps.expandArchive(archiveFile.path, staging.path);
 
-      progress.writeln('Extracting into $installDir...');
-      await platformOps.expandArchive(archiveFile.path, installDir);
-
-      if (Platform.isWindows) {
-        try {
-          final bak = File('$runningExecutable.bak');
-          if (bak.existsSync()) bak.deleteSync();
-        } on FileSystemException {
-          // Still locked, cleaned up on the next upgrade.
-        }
+      final binary = p.join('bin', platformOps.binaryName);
+      if (!File(p.join(staging.path, binary)).existsSync()) {
+        throw StateError('$asset does not contain $binary');
       }
 
       if (verifyAfterInstall) {
         progress.writeln('Verifying installation...');
-        await platformOps.runPostInstall(installDir);
+        final result = await platformOps.runPostInstall(staging.path);
+        if (result.exitCode != 0) {
+          final said = '${result.stderr}'.trim();
+          throw StateError(
+            'the new ${platformOps.binaryName} exited with code '
+            '${result.exitCode}${said.isEmpty ? '' : ': $said'}',
+          );
+        }
       }
+
+      progress.writeln('Installing into $installDir...');
+      // The running executable cannot be overwritten in place on Windows and
+      // may not be on Linux either, so it is moved aside first.
+      if (running.existsSync()) {
+        if (backup.existsSync()) backup.deleteSync();
+        running.renameSync(backup.path);
+        movedAside = true;
+      }
+      _copyTree(staging, Directory(installDir));
+
+      if (movedAside) {
+        try {
+          backup.deleteSync();
+        } on FileSystemException {
+          // Still locked, cleaned up on the next upgrade.
+        }
+      }
+    } on Object catch (e) {
+      var restored = false;
+      Object? restoreError;
+      if (movedAside) {
+        try {
+          if (running.existsSync()) running.deleteSync();
+          backup.renameSync(running.path);
+          restored = true;
+        } on Object catch (e) {
+          restoreError = e;
+        }
+      }
+      throw CommandException(
+        id: 'upgrade-failed',
+        message: [
+          'Upgrade from $from to $to failed: ${_describe(e)}.',
+          if (restored)
+            'The previous version $from was restored.'
+          else if (restoreError != null)
+            'Restoring the previous version $from failed '
+                '(${_describe(restoreError)}); it is still at ${backup.path}.'
+          else
+            'The installation was not modified.',
+        ].join(' '),
+        exitCode: ExitCode.genericError,
+      );
     } finally {
-      tempDir.deleteSync(recursive: true);
+      try {
+        tempDir.deleteSync(recursive: true);
+      } on FileSystemException {
+        // A file the verification just ran may still be held for a moment.
+      }
     }
 
     return Outcome(
@@ -466,6 +514,26 @@ class ReplaceInstallation implements Step {
       target: installDir,
       values: {'from': from, 'to': to},
     );
+  }
+
+  static String _describe(Object e) => switch (e) {
+    final StateError e => e.message,
+    final CommandException e => e.message,
+    final FileSystemException e =>
+      '${e.message}${e.path == null ? '' : ' (${e.path})'}',
+    _ => '$e',
+  };
+
+  static void _copyTree(Directory from, Directory to) {
+    for (final entity in from.listSync(recursive: true, followLinks: false)) {
+      final target = p.join(to.path, p.relative(entity.path, from: from.path));
+      if (entity is Directory) {
+        Directory(target).createSync(recursive: true);
+      } else if (entity is File) {
+        Directory(p.dirname(target)).createSync(recursive: true);
+        entity.copySync(target);
+      }
+    }
   }
 }
 
@@ -476,6 +544,7 @@ class UpgradeOutput extends Output {
     required this.upgraded,
     this.reason,
     this.extra = const [],
+    this.failed = false,
   });
 
   final String previousVersion;
@@ -489,6 +558,11 @@ class UpgradeOutput extends Output {
   /// generically: the SDK does not know what a CLI's own steps do (an
   /// inquiry-style host redeploy, for instance), only that they ran.
   final List<Map<String, dynamic>> extra;
+
+  /// The run stopped on a failed step before anything was installed. Then
+  /// [toText] must not claim "Already on the latest version" nor "Upgraded":
+  /// the error that follows is the report.
+  final bool failed;
 
   @override
   Map<String, dynamic> toJson() => {
@@ -504,6 +578,7 @@ class UpgradeOutput extends Output {
 
   @override
   String? toText() {
+    if (failed) return 'Upgrade to $newVersion did not complete.';
     if (!upgraded) return reason ?? 'Already on the latest version';
     final lines = ['✓ Upgraded: $previousVersion → $newVersion'];
     // Generic, not inquiry-specific: whatever detail a postUpgradeSteps
@@ -705,12 +780,14 @@ class UpgradeCommand
           },
         )
         .toList();
+    final upgraded = execution.outcomes.any((o) => o.verb == 'replace');
     return UpgradeOutput(
       previousVersion: currentVersion,
       newVersion: _latestVersion ?? currentVersion,
-      upgraded: execution.outcomes.any((o) => o.verb == 'replace'),
+      upgraded: upgraded,
       reason: _reason,
       extra: extra,
+      failed: execution.failure != null && !upgraded,
     );
   }
 }
@@ -770,9 +847,14 @@ class DeleteInstallation implements Step {
   final PlatformOps platformOps;
   final String installDir;
 
+  /// `schedule` where [PlatformOps.defersDeletion] (Windows), `delete`
+  /// where the directory is gone when the step returns: the plan and the
+  /// outcome must name what actually happens.
+  String get _verb => platformOps.defersDeletion ? 'schedule' : 'delete';
+
   @override
   Preview preview() => Preview(
-    verb: 'delete',
+    verb: _verb,
     target: installDir,
     detail:
         'requisitions, projects and anything under version control are not '
@@ -782,14 +864,22 @@ class DeleteInstallation implements Step {
   @override
   Future<Outcome> perform(StepContext context) async {
     await platformOps.scheduleDeletion(installDir);
-    return Outcome(verb: 'delete', target: installDir);
+    return Outcome(verb: _verb, target: installDir);
   }
 }
 
 class UninstallOutput extends Output {
-  UninstallOutput({required this.installDir, this.extra = const []});
+  UninstallOutput({
+    required this.installDir,
+    this.extra = const [],
+    this.scheduled = false,
+  });
 
   final String installDir;
+
+  /// The directory is removed after this process exits (Windows), not
+  /// already gone.
+  final bool scheduled;
 
   /// Outcomes from any [CliInstallationConfig.preUninstallSteps], reported
   /// generically, see [UpgradeOutput.extra].
@@ -798,6 +888,7 @@ class UninstallOutput extends Output {
   @override
   Map<String, dynamic> toJson() => {
     'installDir': installDir,
+    if (scheduled) 'scheduled': true,
     if (extra.isNotEmpty) 'extra': extra,
   };
 
@@ -805,13 +896,72 @@ class UninstallOutput extends Output {
   int get exitCode => ExitCode.ok;
 
   @override
-  String? toText() =>
-      'Uninstalled. Restart your terminal to apply PATH changes.';
+  String? toText() => scheduled
+      ? 'Uninstall scheduled: $installDir will be removed after this process '
+            'exits. Restart your terminal to apply PATH changes.'
+      : 'Uninstalled. Restart your terminal to apply PATH changes.';
+}
+
+/// Removes the `~/.local/bin/<binary>` symlink the Linux install script
+/// created, and only that: [linkPath] must still be a symlink to
+/// [expectedTarget] when the step runs. A regular file, or a link to anything
+/// else (another installation of the same name), is left alone.
+class RemoveLauncherLink implements Step {
+  RemoveLauncherLink({required this.linkPath, required this.expectedTarget});
+
+  final String linkPath;
+
+  /// `<installDir>/bin/<binaryName>`.
+  final String expectedTarget;
+
+  /// Whether [linkPath] is a symlink whose target is [expectedTarget].
+  bool get isOurs {
+    if (FileSystemEntity.typeSync(linkPath, followLinks: false) !=
+        FileSystemEntityType.link) {
+      return false;
+    }
+    final String target;
+    try {
+      target = Link(linkPath).targetSync();
+    } on FileSystemException {
+      return false;
+    }
+    final absolute = p.isAbsolute(target)
+        ? target
+        : p.join(p.dirname(linkPath), target);
+    return p.normalize(absolute) == p.normalize(expectedTarget);
+  }
+
+  @override
+  Preview preview() => Preview(
+    verb: 'unlink',
+    target: linkPath,
+    detail: 'a symlink to $expectedTarget, created by the install script',
+  );
+
+  @override
+  Future<Outcome> perform(StepContext context) async {
+    // Checked again: what was planned is not necessarily what is there now,
+    // and a link that changed in between is not ours to remove. Already gone
+    // is not an error.
+    if (isOurs) Link(linkPath).deleteSync();
+    return Outcome(verb: 'unlink', target: linkPath);
+  }
 }
 
 class UninstallCommand implements Command<UninstallInput, UninstallOutput> {
-  UninstallCommand(this.input, {required this.config, PlatformOps? platformOps})
-    : _injectedPlatformOps = platformOps;
+  UninstallCommand(
+    this.input, {
+    required this.config,
+    PlatformOps? platformOps,
+    this.home,
+  }) : _injectedPlatformOps = platformOps;
+
+  /// The home directory whose `.local/bin` may hold the launcher symlink.
+  /// Defaults to `$HOME` off Windows and to nothing on Windows, where the
+  /// install directory's `bin` goes on PATH and there is no link. A seam for
+  /// the tests, which must never look at the real one.
+  final String? home;
 
   @override
   final UninstallInput input;
@@ -831,7 +981,7 @@ class UninstallCommand implements Command<UninstallInput, UninstallOutput> {
   String? validate() => null;
 
   /// Any [CliInstallationConfig.preUninstallSteps] first, then PATH, then
-  /// the directory.
+  /// (on Linux, when it is ours) the launcher symlink, then the directory.
   ///
   /// The last two are not cosmetic: unsetting PATH after scheduling the
   /// deletion would leave a window in which the entry points at a directory
@@ -842,9 +992,19 @@ class UninstallCommand implements Command<UninstallInput, UninstallOutput> {
     final ops = platformOps;
 
     final installDir = input.installDir;
+    final homeDir =
+        home ?? (Platform.isWindows ? null : Platform.environment['HOME']);
+    final link = homeDir == null || homeDir.isEmpty
+        ? null
+        : RemoveLauncherLink(
+            linkPath: p.join(homeDir, '.local', 'bin', ops.binaryName),
+            expectedTarget: p.join(installDir, 'bin', ops.binaryName),
+          );
     return [
       ...?config.preUninstallSteps?.call(installDir, ops),
       UnsetFromPath(platformOps: ops, binDir: p.join(installDir, 'bin')),
+      // Shown in the plan only when it will actually be removed.
+      if (link != null && link.isOurs) link,
       DeleteInstallation(platformOps: ops, installDir: installDir),
     ];
   }
@@ -852,7 +1012,13 @@ class UninstallCommand implements Command<UninstallInput, UninstallOutput> {
   @override
   UninstallOutput describe(Execution execution) {
     final extra = execution.outcomes
-        .where((o) => o.verb != 'unset' && o.verb != 'delete')
+        .where(
+          (o) =>
+              o.verb != 'unset' &&
+              o.verb != 'unlink' &&
+              o.verb != 'delete' &&
+              o.verb != 'schedule',
+        )
         .map(
           (o) => {
             'verb': o.verb,
@@ -862,6 +1028,10 @@ class UninstallCommand implements Command<UninstallInput, UninstallOutput> {
           },
         )
         .toList();
-    return UninstallOutput(installDir: input.installDir, extra: extra);
+    return UninstallOutput(
+      installDir: input.installDir,
+      extra: extra,
+      scheduled: execution.outcomes.any((o) => o.verb == 'schedule'),
+    );
   }
 }

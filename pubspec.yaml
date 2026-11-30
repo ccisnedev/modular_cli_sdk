@@ -3,7 +3,7 @@ description: >
   Command-centric SDK for building modular CLIs with Dart —
   Command/Input/Output contract, structured errors, output formatting,
   and automatic TTY detection. Built on cli_router.
-version: 0.11.0
+version: 0.12.0
 
 repository: https://github.com/macss-dev/modular_cli_sdk
 homepage: https://github.com/macss-dev/modular_cli_sdk
@@ -19,6 +19,7 @@ dependencies:
   http: ^1.3.0
   path: ^1.9.1
   pub_semver: ^2.1.5
+  archive: ^4.7.1
 
 dev_dependencies:
   lints: ^5.0.0

@@ -31,7 +31,9 @@ abstract class PlatformOps {
 
   /// Extract an archive to [destDir].
   ///
-  /// Windows: PowerShell `Expand-Archive`. Linux/macOS: `tar xzf`.
+  /// Windows: pure Dart (`package:archive`), no PowerShell. Linux/macOS:
+  /// `tar xzf`. [ReplaceInstallation] extracts into a staging directory it
+  /// owns, never straight into the installation.
   Future<void> expandArchive(String archivePath, String destDir);
 
   /// Read a system environment variable. Returns `null` if not set.
@@ -64,6 +66,17 @@ abstract class PlatformOps {
   /// this process has exited. Linux/macOS: delete synchronously and throw on
   /// a real failure; a directory that is already gone is not an error.
   Future<void> scheduleDeletion(String dir);
+
+  /// Whether [scheduleDeletion] only schedules the removal, which then
+  /// happens after this process exits (Windows), as opposed to having done it
+  /// by the time it returns (Linux).
+  ///
+  /// `uninstall` uses it to tell the truth: a deferred deletion is previewed
+  /// and reported as `schedule`, not `delete`, and the result says the
+  /// directory *will be* removed.
+  ///
+  /// New in 0.12.0: a custom [PlatformOps] implementation has to add it.
+  bool get defersDeletion;
 
   /// Returns the implementation for the current OS, configured with
   /// [executable] (the base binary name, without a platform extension),
