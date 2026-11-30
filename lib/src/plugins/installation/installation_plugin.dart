@@ -149,16 +149,11 @@ class InstallationPlugin implements CliPlugin {
     }
 
     final rawTag = latest.tagName;
-    final versionString = tagPrefix != null
-        ? rawTag.substring(tagPrefix.length)
-        : (rawTag.startsWith('v') ? rawTag.substring(1) : rawTag);
     final current = host.metadata().version;
 
-    final semver.Version latestVersion;
-    final semver.Version currentVersion;
+    final ReleaseComparison comparison;
     try {
-      latestVersion = semver.Version.parse(versionString);
-      currentVersion = semver.Version.parse(current);
+      comparison = compareWithRelease(rawTag, tagPrefix, current);
     } on FormatException catch (e) {
       return CliCheckResult(
         status: CliCheckStatus.warning,
@@ -166,19 +161,72 @@ class InstallationPlugin implements CliPlugin {
       );
     }
 
-    return latestVersion > currentVersion
-        ? CliCheckResult(
-            status: CliCheckStatus.warning,
-            message:
-                'A newer release is available: $rawTag (current: $current). '
-                'Run "${config.alias ?? config.executable} upgrade --apply" '
-                'to install it.',
-          )
-        : CliCheckResult(
-            status: CliCheckStatus.ok,
-            message: 'Up to date ($current).',
-          );
+    switch (comparison.relation) {
+      case ReleaseRelation.behind:
+        return CliCheckResult(
+          status: CliCheckStatus.warning,
+          message:
+              'A newer release is available: $rawTag (current: $current). '
+              'Run "${config.alias ?? config.executable} upgrade --apply" '
+              'to install it.',
+        );
+      case ReleaseRelation.ahead:
+        return CliCheckResult(
+          status: CliCheckStatus.ok,
+          message: comparison.aheadReason(current),
+        );
+      case ReleaseRelation.equal:
+        return CliCheckResult(
+          status: CliCheckStatus.ok,
+          message: 'Up to date ($current).',
+        );
+    }
   }
+}
+
+/// How the running version stands against a release.
+enum ReleaseRelation { behind, equal, ahead }
+
+/// The outcome of [compareWithRelease].
+class ReleaseComparison {
+  const ReleaseComparison(this.latestVersion, this.relation);
+
+  /// The release's version with the tag prefix (or a leading `v`) stripped.
+  final String latestVersion;
+  final ReleaseRelation relation;
+
+  /// What `upgrade` and the doctor `release` check both say when the running
+  /// version is ahead of the latest release.
+  String aheadReason(String current) =>
+      'Current version $current is newer than the latest release '
+      '$latestVersion.';
+}
+
+/// Compares [current] with the release tagged [tagName], as semver, for both
+/// lookup paths (issue #62): with a [tagPrefix] that prefix is stripped,
+/// without one a leading `v` is.
+///
+/// Throws [FormatException] when either side does not parse as semver. The
+/// one place `upgrade` and the doctor `release` check decide, so they cannot
+/// disagree.
+ReleaseComparison compareWithRelease(
+  String tagName,
+  String? tagPrefix,
+  String current,
+) {
+  final versionString = tagPrefix != null
+      ? tagName.substring(tagPrefix.length)
+      : (tagName.startsWith('v') ? tagName.substring(1) : tagName);
+  final latest = semver.Version.parse(versionString);
+  final running = semver.Version.parse(current);
+  return ReleaseComparison(
+    versionString,
+    latest > running
+        ? ReleaseRelation.behind
+        : latest == running
+        ? ReleaseRelation.equal
+        : ReleaseRelation.ahead,
+  );
 }
 
 /// Resolves [PlatformOps.current] for [config], the one place `upgrade` and
@@ -588,31 +636,26 @@ class UpgradeCommand
     }
 
     final rawTag = latest.tagName;
-    final String versionString;
-    if (tagPrefix != null) {
-      versionString = rawTag.substring(tagPrefix.length);
-      final semver.Version latestSemver;
-      final semver.Version currentSemver;
-      try {
-        latestSemver = semver.Version.parse(versionString);
-        currentSemver = semver.Version.parse(currentVersion);
-      } on FormatException catch (e) {
-        throw CommandException(
-          id: 'release-lookup-failed',
-          message: 'Could not compare versions: $e',
-          exitCode: ExitCode.apiError,
-        );
-      }
-      if (latestSemver <= currentSemver) {
+    final ReleaseComparison comparison;
+    try {
+      comparison = compareWithRelease(rawTag, tagPrefix, currentVersion);
+    } on FormatException catch (e) {
+      throw CommandException(
+        id: 'release-lookup-failed',
+        message: 'Could not compare versions: $e',
+        exitCode: ExitCode.apiError,
+      );
+    }
+    final versionString = comparison.latestVersion;
+    switch (comparison.relation) {
+      case ReleaseRelation.equal:
         _reason = 'Already on the latest version';
         return const [];
-      }
-    } else {
-      versionString = rawTag.startsWith('v') ? rawTag.substring(1) : rawTag;
-      if (versionString == currentVersion) {
-        _reason = 'Already on the latest version';
+      case ReleaseRelation.ahead:
+        _reason = comparison.aheadReason(currentVersion);
         return const [];
-      }
+      case ReleaseRelation.behind:
+        break;
     }
     _latestVersion = versionString;
 
