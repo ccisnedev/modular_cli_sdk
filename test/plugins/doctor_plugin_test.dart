@@ -177,70 +177,63 @@ void main() {
     },
   );
 
-  test(
-    'doctor --json reports the single error shape when a check errors, '
-    'with the ordered checks array nested under it',
-    () async {
-      final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-        ..plugin(const DoctorPlugin())
-        ..plugin(
-          _CheckContributingPlugin([
-            _constantCheck(
-              name: 'binary',
-              status: CliCheckStatus.ok,
-              message: 'cx found at /usr/local/bin/cx',
-            ),
-            _constantCheck(
-              name: 'alias',
-              status: CliCheckStatus.error,
-              message: 'calculatrix was not found on PATH',
-            ),
-            _constantCheck(
-              name: 'release',
-              status: CliCheckStatus.warning,
-              message: 'a newer release is available',
-            ),
-          ]),
-        );
-
-      final out = MemorySink();
-      final err = MemorySink();
-      final code = await cli.run(
-        ['doctor', '--json'],
-        stdout: out,
-        stderr: err,
+  test('doctor --json reports the single error shape when a check errors, '
+      'with the ordered checks array nested under it', () async {
+    final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+      ..plugin(const DoctorPlugin())
+      ..plugin(
+        _CheckContributingPlugin([
+          _constantCheck(
+            name: 'binary',
+            status: CliCheckStatus.ok,
+            message: 'cx found at /usr/local/bin/cx',
+          ),
+          _constantCheck(
+            name: 'alias',
+            status: CliCheckStatus.error,
+            message: 'calculatrix was not found on PATH',
+          ),
+          _constantCheck(
+            name: 'release',
+            status: CliCheckStatus.warning,
+            message: 'a newer release is available',
+          ),
+        ]),
       );
 
-      // A checks-array failure is never data on stdout: the single error
-      // shape carries the whole array under its own "error" key instead.
-      expect(code, ExitCode.configError);
-      expect(out.output, isEmpty);
-      expect(jsonDecode(err.output), {
-        'error': {
-          'id': 'doctor-check-failed',
-          'message': '1 check(s) failed: alias',
-          'exitCode': ExitCode.configError,
-          'checks': [
-            {
-              'name': 'binary',
-              'status': 'ok',
-              'detail': 'cx found at /usr/local/bin/cx',
-            },
-            {
-              'name': 'alias',
-              'status': 'error',
-              'detail': 'calculatrix was not found on PATH',
-            },
-            {
-              'name': 'release',
-              'status': 'warning',
-              'detail': 'a newer release is available',
-            },
-          ],
-        },
-      });
-    },
-  );
+    final out = MemorySink();
+    final err = MemorySink();
+    final code = await cli.run(['doctor', '--json'], stdout: out, stderr: err);
+
+    // A checks-array failure is never data on stdout: the single error
+    // shape carries the whole array under its own "error" key instead.
+    expect(code, ExitCode.configError);
+    expect(out.output, isEmpty);
+    expect(jsonDecode(err.output), {
+      'error': {
+        'id': 'doctor-check-failed',
+        'message': '1 check(s) failed: alias',
+        'exitCode': ExitCode.configError,
+        'checks': [
+          {
+            'name': 'binary',
+            'status': 'ok',
+            'detail': 'cx found at /usr/local/bin/cx',
+          },
+          {
+            'name': 'alias',
+            'status': 'error',
+            'detail': 'calculatrix was not found on PATH',
+          },
+          {
+            'name': 'release',
+            'status': 'warning',
+            'detail': 'a newer release is available',
+          },
+        ],
+      },
+    });
+  });
 
   test(
     'two checks sharing a name are both kept, in order, rather than one overwriting the other',

@@ -148,12 +148,7 @@ ModularCli _cliWithARootShortcut() {
     globals: true,
     contract: CliContract.none,
   );
-  cli.shortcut(
-    '',
-    target: 'status',
-    globals: true,
-    contract: CliContract.none,
-  );
+  cli.shortcut('', target: 'status', globals: true, contract: CliContract.none);
   return cli;
 }
 
@@ -181,20 +176,23 @@ void main() {
   group('finding 1: a misplacedOption rejection whose CliRejection.candidates '
       'is non-empty resolves from that list alone, never from the shallower '
       "ancestor prefix CliRejection.consumed alone would name", () {
-    test('in --json mode, the error envelope carries no contract field at '
-        'all: the ancestor route s does not declare --verbose, and the two '
-        'descendants that do stay genuinely ambiguous between themselves', () async {
-      final result = await _runWith(
-        _cliWithAmbiguousSiblingsSharingAnOption(),
-        ['s', '--json', '--verbose'],
-      );
+    test(
+      'in --json mode, the error envelope carries no contract field at '
+      'all: the ancestor route s does not declare --verbose, and the two '
+      'descendants that do stay genuinely ambiguous between themselves',
+      () async {
+        final result = await _runWith(
+          _cliWithAmbiguousSiblingsSharingAnOption(),
+          ['s', '--json', '--verbose'],
+        );
 
-      expect(result.exitCode, equals(ExitCode.validationFailed));
-      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-      final error = envelope['error'] as Map<String, dynamic>;
-      expect(error['id'], equals('misplaced-option'));
-      expect(error.containsKey('contract'), isFalse);
-    });
+        expect(result.exitCode, equals(ExitCode.validationFailed));
+        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+        final error = envelope['error'] as Map<String, dynamic>;
+        expect(error['id'], equals('misplaced-option'));
+        expect(error.containsKey('contract'), isFalse);
+      },
+    );
 
     test('in text mode, the same rejection never renders the ancestor '
         "route's own usage as if it were the answer, listing the two "

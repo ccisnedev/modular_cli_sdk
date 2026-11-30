@@ -195,10 +195,7 @@ void main() {
       final cli = _cliWith(command, approver: (_) async => false);
 
       final err = MemorySink();
-      final code = await cli.run(
-        ['touch', '--apply', '--json'],
-        stderr: err,
-      );
+      final code = await cli.run(['touch', '--apply', '--json'], stderr: err);
 
       expect(code, ExitCode.genericError);
       final envelope = jsonDecode(err.output) as Map<String, dynamic>;
@@ -364,10 +361,12 @@ void main() {
         );
 
         final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove', '--json'],
-          stderr: err,
-        );
+        final code = await cli.run([
+          'touch',
+          '--apply',
+          '--autoapprove',
+          '--json',
+        ], stderr: err);
 
         expect(code, ExitCode.genericError);
         final envelope = jsonDecode(err.output) as Map<String, dynamic>;
@@ -377,35 +376,34 @@ void main() {
       },
     );
 
-    test(
-      'keeps a thrown CommandException\'s own id and exit code',
-      () async {
-        final cli = _cliWith(
-          TouchCommand(
-            TouchInput(),
-            targets: const ['a.txt', 'b.txt'],
-            error: CommandException(
-              id: 'disk-full',
-              message: 'no space left on device',
-              exitCode: ExitCode.dataError,
-            ),
+    test('keeps a thrown CommandException\'s own id and exit code', () async {
+      final cli = _cliWith(
+        TouchCommand(
+          TouchInput(),
+          targets: const ['a.txt', 'b.txt'],
+          error: CommandException(
+            id: 'disk-full',
+            message: 'no space left on device',
+            exitCode: ExitCode.dataError,
           ),
-        );
+        ),
+      );
 
-        final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove', '--json'],
-          stderr: err,
-        );
+      final err = MemorySink();
+      final code = await cli.run([
+        'touch',
+        '--apply',
+        '--autoapprove',
+        '--json',
+      ], stderr: err);
 
-        expect(code, equals(ExitCode.dataError));
-        final envelope = jsonDecode(err.output) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('disk-full'));
-        expect(error['exitCode'], equals(ExitCode.dataError));
-        expect(error['message'], contains('no space left'));
-      },
-    );
+      expect(code, equals(ExitCode.dataError));
+      final envelope = jsonDecode(err.output) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('disk-full'));
+      expect(error['exitCode'], equals(ExitCode.dataError));
+      expect(error['message'], contains('no space left'));
+    });
 
     test('still lets the command report what it managed', () async {
       final cli = _cliWith(

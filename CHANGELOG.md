@@ -14,7 +14,18 @@ Issues [#59](https://github.com/ccisnedev/modular_cli_sdk/issues/59),
 
 ### Changed
 
-- **The plan is always shown under `--apply`.** @@PLAN@@
+- **The plan is always shown under `--apply`**
+  ([#59](https://github.com/ccisnedev/modular_cli_sdk/issues/59)). Under
+  `--apply`, interactive or with `--autoapprove`, the SDK writes the plan
+  (the same text `--plan` prints) to stderr exactly once, before any step
+  runs, and `--quiet` does not hide it. `ConsoleApprover` only asks now; it no
+  longer prints the plan, and the `Approver` typedef is unchanged. Under
+  `--json` no plan text is written: the result object carries `plan`
+  (`PlanDocument.toJson()`), and so does the `details` of an
+  `approval-refused`, `step-failed` or post-approval `unexpected-error`
+  envelope, so stdout stays a single JSON document. `--plan` output is
+  unchanged. `package:modular_cli_sdk/testing.dart` gains `planOf(command)`,
+  which returns the command's `PlanDocument`
 
 ### Fixed
 
@@ -51,7 +62,6 @@ Issues [#59](https://github.com/ccisnedev/modular_cli_sdk/issues/59),
   and `issue_tracker` point at `github.com/ccisnedev/modular_cli_sdk`, and
   the README's links to repository files are absolute GitHub URLs, because
   pub.dev strips relative links instead of resolving them
-
 
 ## 0.11.0
 

@@ -47,7 +47,8 @@ import 'doubles.dart';
 /// (a discrepancy), then whose second step throws [error]: exactly the
 /// shape ModuleBuilder._carryOut copies to attach discrepancies onto a step
 /// failure in --json mode (module_builder.dart lines 551-561).
-class _DiscrepancyThenFailureCommand implements Command<TouchInput, TouchOutput> {
+class _DiscrepancyThenFailureCommand
+    implements Command<TouchInput, TouchOutput> {
   _DiscrepancyThenFailureCommand(this.error);
 
   final CommandException error;
@@ -90,7 +91,10 @@ class _ThrowingQuery implements Query<CountInput, CountOutput> {
 
 ModularCli _cliWithMiddlewareThrowing(CommandException error) {
   final cli = ModularCli(suggestionDistance: 2);
-  cli.use((next) => (req) async => throw error);
+  cli.use(
+    (next) =>
+        (req) async => throw error,
+  );
   cli.query<CountInput, CountOutput>(
     'count',
     (req) => CountQuery(CountInput(1)),
@@ -145,75 +149,84 @@ void main() {
         expect(error['policy'], equals('no-weekends'));
       });
 
-      test('keeps extraLines after the rendered error line in text mode', () async {
-        final cli = _cliWithMiddlewareThrowing(
-          CommandException(
-            id: 'blocked',
-            message: 'blocked by policy',
-            exitCode: ExitCode.unauthorized,
-            extraLines: 'See the weekend policy for detail.',
-          ),
-        );
+      test(
+        'keeps extraLines after the rendered error line in text mode',
+        () async {
+          final cli = _cliWithMiddlewareThrowing(
+            CommandException(
+              id: 'blocked',
+              message: 'blocked by policy',
+              exitCode: ExitCode.unauthorized,
+              extraLines: 'See the weekend policy for detail.',
+            ),
+          );
 
-        final err = MemorySink();
-        final code = await cli.run(['count'], stderr: err);
+          final err = MemorySink();
+          final code = await cli.run(['count'], stderr: err);
 
-        expect(code, equals(ExitCode.unauthorized));
-        expect(err.output, contains('See the weekend policy for detail.'));
-      });
+          expect(code, equals(ExitCode.unauthorized));
+          expect(err.output, contains('See the weekend policy for detail.'));
+        },
+      );
     });
 
-    group("a step's own thrown CommandException, with no discrepancy before it", () {
-      test('keeps extraFields in the --json envelope', () async {
-        final cli = _cliWithTouchCommand(
-          TouchCommand(
-            TouchInput(),
-            targets: const ['a.txt'],
-            error: CommandException(
-              id: 'disk-full',
-              message: 'no space left on device',
-              exitCode: ExitCode.dataError,
-              extraFields: {'device': '/dev/sda1'},
+    group(
+      "a step's own thrown CommandException, with no discrepancy before it",
+      () {
+        test('keeps extraFields in the --json envelope', () async {
+          final cli = _cliWithTouchCommand(
+            TouchCommand(
+              TouchInput(),
+              targets: const ['a.txt'],
+              error: CommandException(
+                id: 'disk-full',
+                message: 'no space left on device',
+                exitCode: ExitCode.dataError,
+                extraFields: {'device': '/dev/sda1'},
+              ),
             ),
-          ),
-        );
+          );
 
-        final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove', '--json'],
-          stderr: err,
-        );
+          final err = MemorySink();
+          final code = await cli.run([
+            'touch',
+            '--apply',
+            '--autoapprove',
+            '--json',
+          ], stderr: err);
 
-        expect(code, equals(ExitCode.dataError));
-        final envelope = jsonDecode(err.output) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['device'], equals('/dev/sda1'));
-      });
+          expect(code, equals(ExitCode.dataError));
+          final envelope = jsonDecode(err.output) as Map<String, dynamic>;
+          final error = envelope['error'] as Map<String, dynamic>;
+          expect(error['device'], equals('/dev/sda1'));
+        });
 
-      test('keeps extraLines in text mode', () async {
-        final cli = _cliWithTouchCommand(
-          TouchCommand(
-            TouchInput(),
-            targets: const ['a.txt'],
-            error: CommandException(
-              id: 'disk-full',
-              message: 'no space left on device',
-              exitCode: ExitCode.dataError,
-              extraLines: 'Free some space and try again.',
+        test('keeps extraLines in text mode', () async {
+          final cli = _cliWithTouchCommand(
+            TouchCommand(
+              TouchInput(),
+              targets: const ['a.txt'],
+              error: CommandException(
+                id: 'disk-full',
+                message: 'no space left on device',
+                exitCode: ExitCode.dataError,
+                extraLines: 'Free some space and try again.',
+              ),
             ),
-          ),
-        );
+          );
 
-        final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove'],
-          stderr: err,
-        );
+          final err = MemorySink();
+          final code = await cli.run([
+            'touch',
+            '--apply',
+            '--autoapprove',
+          ], stderr: err);
 
-        expect(code, equals(ExitCode.dataError));
-        expect(err.output, contains('Free some space and try again.'));
-      });
-    });
+          expect(code, equals(ExitCode.dataError));
+          expect(err.output, contains('Free some space and try again.'));
+        });
+      },
+    );
 
     group('the copy _carryOut makes to attach discrepancies onto a step '
         'failure in --json mode', () {
@@ -231,10 +244,12 @@ void main() {
         );
 
         final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove', '--json'],
-          stderr: err,
-        );
+        final code = await cli.run([
+          'touch',
+          '--apply',
+          '--autoapprove',
+          '--json',
+        ], stderr: err);
 
         expect(code, equals(ExitCode.dataError));
         final envelope = jsonDecode(err.output) as Map<String, dynamic>;
@@ -258,10 +273,11 @@ void main() {
         );
 
         final err = MemorySink();
-        final code = await cli.run(
-          ['touch', '--apply', '--autoapprove'],
-          stderr: err,
-        );
+        final code = await cli.run([
+          'touch',
+          '--apply',
+          '--autoapprove',
+        ], stderr: err);
 
         expect(code, equals(ExitCode.dataError));
         expect(err.output, contains('Free some space and try again.'));
@@ -385,24 +401,21 @@ void main() {
       'unmodifiable copy, so neither the caller\'s original map nor the '
       'exposed field can corrupt the envelope after construction-time '
       'validation already passed', () {
-    test(
-      "mutating the caller's original map after construction does not "
-      'change exception.extraFields',
-      () {
-        final fields = <String, dynamic>{'checks': 'ok'};
-        final error = CommandException(
-          id: 'x',
-          message: 'm',
-          exitCode: 1,
-          extraFields: fields,
-        );
+    test("mutating the caller's original map after construction does not "
+        'change exception.extraFields', () {
+      final fields = <String, dynamic>{'checks': 'ok'};
+      final error = CommandException(
+        id: 'x',
+        message: 'm',
+        exitCode: 1,
+        extraFields: fields,
+      );
 
-        fields['id'] = null;
-        fields['message'] = <Object?>[];
+      fields['id'] = null;
+      fields['message'] = <Object?>[];
 
-        expect(error.extraFields, {'checks': 'ok'});
-      },
-    );
+      expect(error.extraFields, {'checks': 'ok'});
+    });
 
     test('exception.extraFields itself is unmodifiable', () {
       final error = CommandException(
@@ -416,10 +429,7 @@ void main() {
         () => error.extraFields!['checks'] = 'tampered',
         throwsUnsupportedError,
       );
-      expect(
-        () => error.extraFields!['new'] = 'value',
-        throwsUnsupportedError,
-      );
+      expect(() => error.extraFields!['new'] = 'value', throwsUnsupportedError);
     });
   });
 }

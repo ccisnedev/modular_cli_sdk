@@ -34,10 +34,13 @@ library;
 import 'package:preview_executor/preview_executor.dart';
 
 import 'src/command.dart';
+import 'src/explains_nothing_to_do.dart';
 import 'src/input.dart';
 import 'src/output.dart';
+import 'src/plan.dart';
 
 export 'package:preview_executor/preview_executor.dart' show PreviewExecutor;
+export 'src/plan.dart' show PlanDocument;
 
 /// What [command] says it would do. Nothing is performed.
 ///
@@ -46,6 +49,23 @@ export 'package:preview_executor/preview_executor.dart' show PreviewExecutor;
 Future<List<Preview>> previewCommand<I extends Input, O extends Output>(
   Command<I, O> command,
 ) async => const PreviewExecutor().preview(await command.steps());
+
+/// The [PlanDocument] the framework would show for [command]: the same object
+/// `--plan` prints and `--apply` shows before it acts, so a test can assert on
+/// its [PlanDocument.text] or [PlanDocument.toJson] without parsing output.
+///
+/// [route] is the name the plan carries (`Plan — <route>`); pass the route the
+/// command is registered under when a test compares against real output.
+Future<PlanDocument> planOf<I extends Input, O extends Output>(
+  Command<I, O> command, {
+  String route = '',
+}) async => PlanDocument(
+  route: route,
+  previews: await previewCommand(command),
+  nothingToDo: command is ExplainsNothingToDo
+      ? (command as ExplainsNothingToDo).nothingToDo
+      : null,
+);
 
 /// Performs [command]'s steps in order and returns the run — including whether
 /// every step did what it had said it would.

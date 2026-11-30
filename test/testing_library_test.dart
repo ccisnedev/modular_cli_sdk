@@ -103,7 +103,11 @@ void main() {
             ))
           .run(['touch', '--apply', '--autoapprove', '--json'], stdout: out);
 
-      expect(jsonDecode(out.output), throughHelper.toJson());
+      // Under --json the framework adds the plan to the result (issue #59);
+      // everything else is what the command described.
+      final decoded = jsonDecode(out.output) as Map<String, dynamic>;
+      expect(decoded.remove('plan'), isNotNull);
+      expect(decoded, throughHelper.toJson());
     });
 
     test('previewCommand produces what --plan lists', () async {

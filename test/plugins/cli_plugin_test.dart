@@ -129,16 +129,17 @@ void main() {
     test(
       'an extension point declared a second time, with a different type',
       () {
-        final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-          ..plugin(
-            _FakePlugin(
-              id: 'a',
-              onSetup: (host) {
-                host.declareExtensionPoint<String>('p');
-                host.declareExtensionPoint<int>('p');
-              },
-            ),
-          );
+        final cli =
+            ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+              ..plugin(
+                _FakePlugin(
+                  id: 'a',
+                  onSetup: (host) {
+                    host.declareExtensionPoint<String>('p');
+                    host.declareExtensionPoint<int>('p');
+                  },
+                ),
+              );
 
         expect(
           cli.buildPlugins,
@@ -156,16 +157,17 @@ void main() {
     test(
       'an extension point declared a second time, with the same type, is still rejected',
       () {
-        final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-          ..plugin(
-            _FakePlugin(
-              id: 'a',
-              onSetup: (host) {
-                host.declareExtensionPoint<String>('p');
-                host.declareExtensionPoint<String>('p');
-              },
-            ),
-          );
+        final cli =
+            ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+              ..plugin(
+                _FakePlugin(
+                  id: 'a',
+                  onSetup: (host) {
+                    host.declareExtensionPoint<String>('p');
+                    host.declareExtensionPoint<String>('p');
+                  },
+                ),
+              );
 
         expect(
           cli.buildPlugins,
@@ -297,10 +299,13 @@ void main() {
       'the sort is stable: registration order breaks ties among a plugin\'s own requirements',
       () {
         final log = <String>[];
-        final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-          ..plugin(_FakePlugin(id: 'a', requires: const ['c', 'b'], log: log))
-          ..plugin(_FakePlugin(id: 'b', log: log))
-          ..plugin(_FakePlugin(id: 'c', log: log));
+        final cli =
+            ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+              ..plugin(
+                _FakePlugin(id: 'a', requires: const ['c', 'b'], log: log),
+              )
+              ..plugin(_FakePlugin(id: 'b', log: log))
+              ..plugin(_FakePlugin(id: 'c', log: log));
 
         cli.buildPlugins();
         // a.requires lists c before b, but b was registered before c: setup
@@ -315,10 +320,11 @@ void main() {
       'plugin over the whole remaining set, not just a\'s own requirements',
       () {
         final log = <String>[];
-        final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-          ..plugin(_FakePlugin(id: 'a', requires: const ['c'], log: log))
-          ..plugin(_FakePlugin(id: 'b', log: log))
-          ..plugin(_FakePlugin(id: 'c', log: log));
+        final cli =
+            ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+              ..plugin(_FakePlugin(id: 'a', requires: const ['c'], log: log))
+              ..plugin(_FakePlugin(id: 'b', log: log))
+              ..plugin(_FakePlugin(id: 'c', log: log));
 
         cli.buildPlugins();
         // b does not depend on anything and was registered before c, so it
@@ -365,8 +371,11 @@ void main() {
     test(
       'a second call after a failed build rethrows the same failure instead of retrying',
       () {
-        final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-          ..plugin(_FakePlugin(id: 'a', requires: const ['missing']));
+        final cli = ModularCli(
+          suggestionDistance: 2,
+          name: 'x',
+          version: '1.0.0',
+        )..plugin(_FakePlugin(id: 'a', requires: const ['missing']));
 
         final first = _capture(cli.buildPlugins);
         final second = _capture(cli.buildPlugins);
@@ -408,7 +417,7 @@ void main() {
 
   group('host metadata', () {
     test('a plugin reading metadata without name/version fails', () {
-      final cli = ModularCli(suggestionDistance: 2, )
+      final cli = ModularCli(suggestionDistance: 2)
         ..plugin(_FakePlugin(id: 'a', onSetup: (host) => host.metadata()));
 
       expect(cli.buildPlugins, throwsStateError);
@@ -416,10 +425,11 @@ void main() {
 
     test('a plugin reads the name and version the host declared', () {
       CliHostMetadata? seen;
-      final cli = ModularCli(suggestionDistance: 2, name: 'demo', version: '2.3.4')
-        ..plugin(
-          _FakePlugin(id: 'a', onSetup: (host) => seen = host.metadata()),
-        );
+      final cli =
+          ModularCli(suggestionDistance: 2, name: 'demo', version: '2.3.4')
+            ..plugin(
+              _FakePlugin(id: 'a', onSetup: (host) => seen = host.metadata()),
+            );
 
       cli.buildPlugins();
       expect(seen?.name, 'demo');

@@ -261,157 +261,132 @@ ModularCli _cliWithAWildcardShortcutNamedHelp() {
 }
 
 void main() {
-  group(
-    'finding 1: an attempt whose body answers ExitCode.ok discards its own '
-    "frame's recording, so a nested recovery two levels down never "
-    "overwrites an enclosing middleware's own recording",
-    () {
-      test(
-        'fail-then-recover: the outer middleware\'s own error, recorded '
+  group('finding 1: an attempt whose body answers ExitCode.ok discards its own '
+      "frame's recording, so a nested recovery two levels down never "
+      "overwrites an enclosing middleware's own recording", () {
+    test('fail-then-recover: the outer middleware\'s own error, recorded '
         'before it calls a next() that goes on to recover from a deeper '
-        'failure, survives that recovery untouched',
-        () async {
-          final innerError = CommandException(
-            id: 'recovered-inner',
-            message: 'the handler failed but the inner middleware recovers',
-            exitCode: ExitCode.apiError,
-          );
-          final outerOwnError = CommandException(
-            id: 'outer-own-error',
-            message:
-                'the outer middleware\'s own error, recorded before '
-                'recovering',
-            exitCode: ExitCode.conflict,
-          );
-
-          final result = await _runWith(
-            _cliWithNestedRecoveryAndAnOuterErrorRecordedBeforeRecovering(
-              innerError,
-              outerOwnError,
-            ),
-            ['widget', '--json'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.conflict));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('outer-own-error'));
-          expect(result.stderr, isNot(contains('recovered-inner')));
-        },
+        'failure, survives that recovery untouched', () async {
+      final innerError = CommandException(
+        id: 'recovered-inner',
+        message: 'the handler failed but the inner middleware recovers',
+        exitCode: ExitCode.apiError,
+      );
+      final outerOwnError = CommandException(
+        id: 'outer-own-error',
+        message:
+            'the outer middleware\'s own error, recorded before '
+            'recovering',
+        exitCode: ExitCode.conflict,
       );
 
-      test(
-        'recover-then-fail: the outer middleware\'s own error, recorded '
+      final result = await _runWith(
+        _cliWithNestedRecoveryAndAnOuterErrorRecordedBeforeRecovering(
+          innerError,
+          outerOwnError,
+        ),
+        ['widget', '--json'],
+      );
+
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-own-error'));
+      expect(result.stderr, isNot(contains('recovered-inner')));
+    });
+
+    test('recover-then-fail: the outer middleware\'s own error, recorded '
         'after a next() call that recovers from a deeper failure, still '
         "renders: a recovered downstream never outranks the outer's own, "
-        'later recording either',
-        () async {
-          final innerError = CommandException(
-            id: 'recovered-inner',
-            message: 'the handler failed but the inner middleware recovers',
-            exitCode: ExitCode.apiError,
-          );
-          final outerOwnError = CommandException(
-            id: 'outer-own-error',
-            message:
-                'the outer middleware\'s own error, recorded after '
-                'recovering',
-            exitCode: ExitCode.conflict,
-          );
-
-          final result = await _runWith(
-            _cliWithNestedRecoveryAndAnOuterErrorRecordedAfterRecovering(
-              innerError,
-              outerOwnError,
-            ),
-            ['widget', '--json'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.conflict));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('outer-own-error'));
-          expect(result.stderr, isNot(contains('recovered-inner')));
-        },
+        'later recording either', () async {
+      final innerError = CommandException(
+        id: 'recovered-inner',
+        message: 'the handler failed but the inner middleware recovers',
+        exitCode: ExitCode.apiError,
       );
-    },
-  );
+      final outerOwnError = CommandException(
+        id: 'outer-own-error',
+        message:
+            'the outer middleware\'s own error, recorded after '
+            'recovering',
+        exitCode: ExitCode.conflict,
+      );
 
-  group(
-    'finding 2: a shortcut named help is recognized by the same '
-    'name-stripping rule an ordinary route already is, regardless of its '
-    "trailing positional's cardinality",
-    () {
-      test(
-        'a shortcut with a required positional (help <topic>) rejects a '
+      final result = await _runWith(
+        _cliWithNestedRecoveryAndAnOuterErrorRecordedAfterRecovering(
+          innerError,
+          outerOwnError,
+        ),
+        ['widget', '--json'],
+      );
+
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-own-error'));
+      expect(result.stderr, isNot(contains('recovered-inner')));
+    });
+  });
+
+  group('finding 2: a shortcut named help is recognized by the same '
+      'name-stripping rule an ordinary route already is, regardless of its '
+      "trailing positional's cardinality", () {
+    test('a shortcut with a required positional (help <topic>) rejects a '
         'missing topic exactly as an ordinary help <topic> route would, '
-        'never falling back to the built-in catalog',
-        () async {
-          final withJson = await _runWith(
-            _cliWithARequiredPositionalShortcutNamedHelp(),
-            ['help', '--json'],
-          );
-          expect(withJson.exitCode, equals(ExitCode.invalidUsage));
+        'never falling back to the built-in catalog', () async {
+      final withJson = await _runWith(
+        _cliWithARequiredPositionalShortcutNamedHelp(),
+        ['help', '--json'],
+      );
+      expect(withJson.exitCode, equals(ExitCode.invalidUsage));
 
-          final bare = await _runWith(
-            _cliWithARequiredPositionalShortcutNamedHelp(),
-            [],
-          );
-          expect(bare.exitCode, equals(ExitCode.invalidUsage));
-        },
+      final bare = await _runWith(
+        _cliWithARequiredPositionalShortcutNamedHelp(),
+        [],
+      );
+      expect(bare.exitCode, equals(ExitCode.invalidUsage));
+    });
+
+    test('the same shortcut still dispatches to its target once the '
+        'required topic is supplied', () async {
+      final result = await _runWith(
+        _cliWithARequiredPositionalShortcutNamedHelp(),
+        ['help', 'something'],
       );
 
-      test(
-        'the same shortcut still dispatches to its target once the '
-        'required topic is supplied',
-        () async {
-          final result = await _runWith(
-            _cliWithARequiredPositionalShortcutNamedHelp(),
-            ['help', 'something'],
-          );
+      expect(result.exitCode, equals(ExitCode.ok));
+      expect(result.stdout, contains('manual-ran'));
+    });
 
-          expect(result.exitCode, equals(ExitCode.ok));
-          expect(result.stdout, contains('manual-ran'));
-        },
-      );
-
-      test(
-        'a shortcut with an optional positional (help [<topic>]) still '
+    test('a shortcut with an optional positional (help [<topic>]) still '
         'dispatches to its target on both an explicit and a bare '
-        'invocation, exactly as round 13 already established',
-        () async {
-          final explicit = await _runWith(
-            _cliWithAnOptionalPositionalShortcutNamedHelp(),
-            ['help'],
-          );
-          expect(explicit.exitCode, equals(ExitCode.ok));
-          expect(explicit.stdout, contains('manual-ran'));
-
-          final bare = await _runWith(
-            _cliWithAnOptionalPositionalShortcutNamedHelp(),
-            [],
-          );
-          expect(bare.exitCode, equals(ExitCode.ok));
-          expect(bare.stdout, contains('manual-ran'));
-        },
+        'invocation, exactly as round 13 already established', () async {
+      final explicit = await _runWith(
+        _cliWithAnOptionalPositionalShortcutNamedHelp(),
+        ['help'],
       );
+      expect(explicit.exitCode, equals(ExitCode.ok));
+      expect(explicit.stdout, contains('manual-ran'));
 
-      test(
-        'a wildcard shortcut (help *) still dispatches to its target on '
-        'both an explicit and a bare invocation',
-        () async {
-          final explicit = await _runWith(
-            _cliWithAWildcardShortcutNamedHelp(),
-            ['help'],
-          );
-          expect(explicit.exitCode, equals(ExitCode.ok));
-          expect(explicit.stdout, contains('manual-ran'));
-
-          final bare = await _runWith(_cliWithAWildcardShortcutNamedHelp(), []);
-          expect(bare.exitCode, equals(ExitCode.ok));
-          expect(bare.stdout, contains('manual-ran'));
-        },
+      final bare = await _runWith(
+        _cliWithAnOptionalPositionalShortcutNamedHelp(),
+        [],
       );
-    },
-  );
+      expect(bare.exitCode, equals(ExitCode.ok));
+      expect(bare.stdout, contains('manual-ran'));
+    });
+
+    test('a wildcard shortcut (help *) still dispatches to its target on '
+        'both an explicit and a bare invocation', () async {
+      final explicit = await _runWith(_cliWithAWildcardShortcutNamedHelp(), [
+        'help',
+      ]);
+      expect(explicit.exitCode, equals(ExitCode.ok));
+      expect(explicit.stdout, contains('manual-ran'));
+
+      final bare = await _runWith(_cliWithAWildcardShortcutNamedHelp(), []);
+      expect(bare.exitCode, equals(ExitCode.ok));
+      expect(bare.stdout, contains('manual-ran'));
+    });
+  });
 }

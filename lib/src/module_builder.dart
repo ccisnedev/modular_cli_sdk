@@ -23,6 +23,7 @@ import 'output.dart';
 import 'plan.dart';
 import 'query.dart';
 import 'route_pattern.dart';
+import 'trace.dart';
 
 /// Registers [Query]s and [Command]s within a named module.
 ///
@@ -480,8 +481,8 @@ class ModuleBuilder {
       );
     } on CommandException {
       rethrow;
-    } catch (e) {
-      throw _unexpected(e, 'Nothing was changed.');
+    } catch (e, stack) {
+      throw _unexpected(e, stack, req, consequence: 'Nothing was changed.');
     }
 
     if (flags.mode == ChangeMode.plan) {
@@ -501,6 +502,14 @@ class ModuleBuilder {
       return nothing.exitCode;
     }
 
+    // The plan is shown whatever the approval turns out to be, and once: the
+    // approver only asks. It is the record of what was about to happen, so
+    // --quiet does not hide it, and it goes to stderr like every other thing
+    // said alongside the result. Under --json no text is written: stdout and
+    // stderr stay single JSON documents, and the plan travels inside them.
+    final isJsonMode = req.flagBool('json');
+    if (!isJsonMode) req.stderr.writeln(plan.text);
+
     if (!flags.autoapprove) {
       final declined = await _refusalOf(plan);
       if (declined != null) {
@@ -509,7 +518,10 @@ class ModuleBuilder {
             id: 'approval-refused',
             message: declined.reason,
             exitCode: declined.exitCode,
-            details: {'reason': declined.reason},
+            details: {
+              'reason': declined.reason,
+              if (isJsonMode) 'plan': plan.toJson(),
+            },
           ),
         );
         return declined.exitCode;
@@ -525,10 +537,14 @@ class ModuleBuilder {
       result = unit.describe(execution);
     } on CommandException {
       rethrow;
-    } catch (e) {
+    } catch (e, stack) {
       throw _unexpected(
         e,
-        'The plan had been approved, so part of it may have been applied.',
+        stack,
+        req,
+        consequence:
+            'The plan had been approved, so part of it may have been applied.',
+        details: isJsonMode ? {'plan': plan.toJson()} : null,
       );
     }
     final discrepancies = execution.discrepancies;
@@ -546,14 +562,19 @@ class ModuleBuilder {
     // the structured envelope instead: folded into the result object below
     // when the run went on to succeed, or into the failure envelope further
     // down when it did not.
-    final isJsonMode = req.flagBool('json');
     if (isJsonMode && discrepancies.isNotEmpty && succeeded) {
       output.writeObject({
         ...result.toJson(),
+        'plan': plan.toJson(),
         'discrepancies': [for (final d in discrepancies) d.toJson()],
       }, textOverride: result.toText());
     } else {
-      output.writeObject(result.toJson(), textOverride: result.toText());
+      output.writeObject(
+        isJsonMode
+            ? {...result.toJson(), 'plan': plan.toJson()}
+            : result.toJson(),
+        textOverride: result.toText(),
+      );
       if (!isJsonMode) {
         for (final discrepancy in discrepancies) {
           req.stderr.writeln('! ${discrepancy.message}');
@@ -577,23 +598,25 @@ class ModuleBuilder {
                   ? ExitCode.genericError
                   : result.exitCode,
             );
-      // In --json mode, a discrepancy that led up to this failure travels
-      // in the failure envelope itself, since it is the only JSON document
-      // stderr gets to carry it in.
+      // In --json mode the plan, and any discrepancy that led up to this
+      // failure, travel in the failure envelope itself, since it is the only
+      // JSON document stderr gets to carry them in.
       // Round-12 review finding 1 (PR #30): this copy used to drop
       // baseException's own extraFields/extraLines, so a step's own
       // CommandException lost its extras the moment a discrepancy also
       // needed attaching. Carried forward explicitly here: a copy is still
       // a copy, not a fresh exception, and must keep everything the
       // original one set.
-      final exception = (isJsonMode && discrepancies.isNotEmpty)
+      final exception = isJsonMode
           ? CommandException(
               id: baseException.id,
               message: baseException.message,
               exitCode: baseException.exitCode,
               details: {
                 ...?baseException.details,
-                'discrepancies': [for (final d in discrepancies) d.toJson()],
+                'plan': plan.toJson(),
+                if (discrepancies.isNotEmpty)
+                  'discrepancies': [for (final d in discrepancies) d.toJson()],
               },
               extraFields: baseException.extraFields,
               extraLines: baseException.extraLines,
@@ -751,11 +774,11 @@ class ModuleBuilder {
           entry,
           showsContractOnRejection: !isJsonMode,
         );
-      } catch (e) {
+      } catch (e, stack) {
         // The floor under every command: whatever else was thrown is answered
         // as an error with an exit code, never as a stack trace out of run().
         return _reject(
-          _unexpected(e),
+          _unexpected(e, stack, req),
           req,
           output,
           entry,
@@ -776,13 +799,23 @@ class ModuleBuilder {
   /// What a throw that is not a [CommandException] becomes: exit code 1 and
   /// a fixed id, carrying the thrown object's own text. [consequence] says
   /// what state the throw left things in, when the lifecycle knows. The stack
-  /// trace is deliberately not part of the answer.
-  CommandException _unexpected(Object error, [String? consequence]) =>
-      CommandException(
-        id: 'unexpected-error',
-        message: consequence == null ? '$error' : '$error. $consequence',
-        exitCode: ExitCode.genericError,
-      );
+  /// trace is not part of the answer: it is written to stderr only when the
+  /// environment holds `MODULAR_CLI_TRACE=1`.
+  CommandException _unexpected(
+    Object error,
+    StackTrace stack,
+    CliRequest req, {
+    String? consequence,
+    Map<String, dynamic>? details,
+  }) {
+    writeTraceIfRequested(req.stderr, stack);
+    return CommandException(
+      id: 'unexpected-error',
+      message: consequence == null ? '$error' : '$error. $consequence',
+      exitCode: ExitCode.genericError,
+      details: details,
+    );
+  }
 
   CommandException _rejection(String message) => CommandException(
     id: 'validation-failed',

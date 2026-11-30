@@ -146,6 +146,18 @@ performs them in order, and compares what each step did against what it had
 said. A step that acted differently is reported on stderr whatever the command
 chose to say; a step that threw stops the run and fails the invocation.
 
+The plan is always shown before acting, including with `--autoapprove` and
+with `--quiet`: it is the record of what was about to happen. The SDK writes
+the same text `--plan` prints to stderr, once, before any step runs, and the
+approver only asks. Under `--json` no plan text is written; the plan travels
+as `plan` in the result object (or in the failure envelope's `details`), so
+stdout stays a single JSON document. In a test, `planOf(command)` from
+`package:modular_cli_sdk/testing.dart` returns the same `PlanDocument`.
+
+An exception a command throws that is not a `CommandException` ends as the
+error `unexpected-error` with exit code `1`. No stack trace is printed; set
+`MODULAR_CLI_TRACE=1` in the environment to have it written to stderr.
+
 A command that builds no steps has nothing to approve, so nobody is asked:
 `--apply` reports that nothing would change and exits `0`. Asking `y/N` about no
 change at all is noise on a terminal, and on a run without one it failed an

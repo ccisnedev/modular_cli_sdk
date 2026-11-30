@@ -77,22 +77,19 @@ ModularCli _buildCli() {
 }
 
 void main() {
-  test(
-    'a typo containing an apostrophe still finds the suggestion, because '
-    'the SDK reads CliRejection.token instead of parsing the message (a '
-    'regex over the message would truncate at the embedded apostrophe and '
-    'find only "s", too far from "show" to suggest it)',
-    () async {
-      final out = MemorySink();
-      final err = MemorySink();
-      final code = await _buildCli().run(
-        ['commands', "s'how", '5'],
-        stdout: out,
-        stderr: err,
-      );
+  test('a typo containing an apostrophe still finds the suggestion, because '
+      'the SDK reads CliRejection.token instead of parsing the message (a '
+      'regex over the message would truncate at the embedded apostrophe and '
+      'find only "s", too far from "show" to suggest it)', () async {
+    final out = MemorySink();
+    final err = MemorySink();
+    final code = await _buildCli().run(
+      ['commands', "s'how", '5'],
+      stdout: out,
+      stderr: err,
+    );
 
-      expect(code, isNot(equals(ExitCode.ok)));
-      expect(err.output, contains("Did you mean 'show'?"));
-    },
-  );
+    expect(code, isNot(equals(ExitCode.ok)));
+    expect(err.output, contains("Did you mean 'show'?"));
+  });
 }

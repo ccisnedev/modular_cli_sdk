@@ -154,4 +154,56 @@ void main() {
       expect(_errorOf(err)['id'], 'unexpected-error');
     });
   });
+
+  group('the stack trace', () {
+    test('U25-2 is not printed by default', () async {
+      final err = MemorySink();
+      await _cli(_PlanningBoom()).run(
+        ['boom', '--plan'],
+        stdout: MemorySink(),
+        stderr: err,
+        environment: const {},
+      );
+
+      expect(err.output, isNot(contains('unexpected_throw_test.dart')));
+      expect(err.output, isNot(contains('#0')));
+    });
+
+    test('U25-2 MODULAR_CLI_TRACE=0 does not print it either', () async {
+      final err = MemorySink();
+      await _cli(_PlanningBoom()).run(
+        ['boom', '--plan'],
+        stdout: MemorySink(),
+        stderr: err,
+        environment: const {'MODULAR_CLI_TRACE': '0'},
+      );
+
+      expect(err.output, isNot(contains('#0')));
+    });
+
+    test('U25-2 MODULAR_CLI_TRACE=1 writes it to stderr', () async {
+      final err = MemorySink();
+      final code = await _cli(_PlanningBoom()).run(
+        ['boom', '--plan'],
+        stdout: MemorySink(),
+        stderr: err,
+        environment: const {'MODULAR_CLI_TRACE': '1'},
+      );
+
+      expect(code, ExitCode.genericError);
+      expect(err.output, contains('no route to host'));
+      expect(err.output, contains('unexpected_throw_test.dart'));
+    });
+
+    test('U25-2 MODULAR_CLI_TRACE=1 covers a query too', () async {
+      final err = MemorySink();
+      await _queryCli().run(
+        ['boom'],
+        stderr: err,
+        environment: const {'MODULAR_CLI_TRACE': '1'},
+      );
+
+      expect(err.output, contains('unexpected_throw_test.dart'));
+    });
+  });
 }

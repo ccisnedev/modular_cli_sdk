@@ -228,28 +228,25 @@ void main() {
   group(
     'finding 5: a middleware that throws is caught inside its own boundary',
     () {
-      test(
-        'run() returns the exit code instead of letting the exception '
-        'escape',
-        () async {
-          final cli = _buildMiddlewareCli(
-            (next) => (req) async {
-              throw CommandException(
-                id: 'middleware-blew-up',
-                message: 'the middleware refused this request',
-                exitCode: ExitCode.conflict,
-              );
-            },
-          );
+      test('run() returns the exit code instead of letting the exception '
+          'escape', () async {
+        final cli = _buildMiddlewareCli(
+          (next) => (req) async {
+            throw CommandException(
+              id: 'middleware-blew-up',
+              message: 'the middleware refused this request',
+              exitCode: ExitCode.conflict,
+            );
+          },
+        );
 
-          final err = MemorySink();
-          final code = await cli.run(['marker'], stderr: err);
+        final err = MemorySink();
+        final code = await cli.run(['marker'], stderr: err);
 
-          expect(code, equals(ExitCode.conflict));
-          expect(err.output, contains('middleware-blew-up'));
-          expect(err.output, contains('the middleware refused this request'));
-        },
-      );
+        expect(code, equals(ExitCode.conflict));
+        expect(err.output, contains('middleware-blew-up'));
+        expect(err.output, contains('the middleware refused this request'));
+      });
 
       test('writes the structured envelope under --json', () async {
         final cli = _buildMiddlewareCli(
@@ -289,54 +286,45 @@ void main() {
     },
   );
 
-  group(
-    'finding 6: CommandCatalog.suggest() must not silently default its '
-    'distance',
-    () {
-      test(
-        'omitting maxDistance is refused at the call shape, not silently '
-        'defaulted to some other distance',
-        () {
-          final catalog = _catalogWithShow();
+  group('finding 6: CommandCatalog.suggest() must not silently default its '
+      'distance', () {
+    test('omitting maxDistance is refused at the call shape, not silently '
+        'defaulted to some other distance', () {
+      final catalog = _catalogWithShow();
 
-          // Reflectively calls suggest() with only the positional argument,
-          // exactly the shape a caller who forgot maxDistance would produce.
-          // While maxDistance carries a default this succeeds quietly and
-          // returns 'show'; once it is required this throws instead of
-          // guessing which distance the caller meant.
-          expect(
-            () => Function.apply(catalog.suggest, ['shwo']),
-            throwsNoSuchMethodError,
-          );
-        },
+      // Reflectively calls suggest() with only the positional argument,
+      // exactly the shape a caller who forgot maxDistance would produce.
+      // While maxDistance carries a default this succeeds quietly and
+      // returns 'show'; once it is required this throws instead of
+      // guessing which distance the caller meant.
+      expect(
+        () => Function.apply(catalog.suggest, ['shwo']),
+        throwsNoSuchMethodError,
       );
+    });
 
-      test(
-        'with suggestionDistance: 0, ModularCli.suggest() and a direct '
+    test('with suggestionDistance: 0, ModularCli.suggest() and a direct '
         'catalog call given that same distance agree that nothing is '
-        'close enough',
-        () {
-          final cli = ModularCli(suggestionDistance: 0);
-          cli.module('nav', (m) {
-            m.query<_MarkerInput2, _MarkerOutput2>(
-              'show',
-              (req) => _MarkerQuery2(_MarkerInput2()),
-              globals: true,
-              description: 'Show something',
-              contract: CliContract.none,
-            );
-          });
+        'close enough', () {
+      final cli = ModularCli(suggestionDistance: 0);
+      cli.module('nav', (m) {
+        m.query<_MarkerInput2, _MarkerOutput2>(
+          'show',
+          (req) => _MarkerQuery2(_MarkerInput2()),
+          globals: true,
+          description: 'Show something',
+          contract: CliContract.none,
+        );
+      });
 
-          // cli.suggest() honors the CLI's configured distance.
-          expect(cli.suggest('shwo'), isNull);
+      // cli.suggest() honors the CLI's configured distance.
+      expect(cli.suggest('shwo'), isNull);
 
-          // A direct catalog call must be told the very same distance
-          // explicitly; there is no other default it could fall back to.
-          expect(cli.catalog.suggest('shwo', maxDistance: 0), isNull);
-        },
-      );
-    },
-  );
+      // A direct catalog call must be told the very same distance
+      // explicitly; there is no other default it could fall back to.
+      expect(cli.catalog.suggest('shwo', maxDistance: 0), isNull);
+    });
+  });
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────

@@ -19,7 +19,11 @@ class NoApproverAvailable implements Exception {
   String toString() => message;
 }
 
-/// The default [Approver]: prints the plan and reads one line from stdin.
+/// The default [Approver]: asks, and reads one line from stdin.
+///
+/// It does not print the plan: the framework shows it, once, before any
+/// approver is consulted, so every mode (and every approver) sees the same
+/// text exactly once.
 ///
 /// When there is nobody to answer, blocking on a read that will never return is
 /// the one failure mode this has to prevent. So it refuses instead of hanging,
@@ -46,10 +50,6 @@ class ConsoleApprover {
   final String Function() readLine;
 
   Future<bool> call(String renderedPlan) async {
-    out
-      ..writeln(renderedPlan)
-      ..writeln();
-
     if (!hasTerminal()) throw const NoApproverAvailable();
 
     out.write('Apply this plan? [y/N] ');

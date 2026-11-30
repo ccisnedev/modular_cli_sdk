@@ -173,93 +173,84 @@ ModularCli _cliForNestedMiddleware() {
 }
 
 void main() {
-  group(
-    'finding 1: shortcut validation must look up every route shape a '
-    'shortcut can take, not just a bare literal',
-    () {
-      test(
-        's [<id>] (an optional positional): --a bad --help must still '
-        'report the bad --a value, not grant help',
-        () async {
-          final result = await _runWith(
-            _cliWithOptionalPositionalShortcut(),
-            ['s', '--json', '--a', 'bad', '--help'],
-          );
+  group('finding 1: shortcut validation must look up every route shape a '
+      'shortcut can take, not just a bare literal', () {
+    test('s [<id>] (an optional positional): --a bad --help must still '
+        'report the bad --a value, not grant help', () async {
+      final result = await _runWith(_cliWithOptionalPositionalShortcut(), [
+        's',
+        '--json',
+        '--a',
+        'bad',
+        '--help',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.validationFailed));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('validation-failed'));
-          expect(error['message'], contains('--a'));
-        },
-      );
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
 
-      test(
-        's <id> (a required positional), operand omitted: --a bad --help '
-        'must still report the bad --a value, not grant help',
-        () async {
-          final result = await _runWith(
-            _cliWithRequiredPositionalShortcut(),
-            ['s', '--json', '--a', 'bad', '--help'],
-          );
+    test('s <id> (a required positional), operand omitted: --a bad --help '
+        'must still report the bad --a value, not grant help', () async {
+      final result = await _runWith(_cliWithRequiredPositionalShortcut(), [
+        's',
+        '--json',
+        '--a',
+        'bad',
+        '--help',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.validationFailed));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('validation-failed'));
-          expect(error['message'], contains('--a'));
-        },
-      );
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
 
-      test(
-        'm s (mounted under a module): --a bad --help must still report '
-        'the bad --a value, not grant help',
-        () async {
-          final result = await _runWith(_cliWithModuleMountedShortcut(), [
-            'm',
-            's',
-            '--json',
-            '--a',
-            'bad',
-            '--help',
-          ]);
+    test('m s (mounted under a module): --a bad --help must still report '
+        'the bad --a value, not grant help', () async {
+      final result = await _runWith(_cliWithModuleMountedShortcut(), [
+        'm',
+        's',
+        '--json',
+        '--a',
+        'bad',
+        '--help',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.validationFailed));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('validation-failed'));
-          expect(error['message'], contains('--a'));
-        },
-      );
-    },
-  );
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
+  });
 
-  group(
-    'finding 2: exactly one error envelope is rendered per invocation, '
-    'even across nested middleware boundaries',
-    () {
-      test(
-        'an inner middleware that fails to construct, escalated by an '
+  group('finding 2: exactly one error envelope is rendered per invocation, '
+      'even across nested middleware boundaries', () {
+    test('an inner middleware that fails to construct, escalated by an '
         'outer middleware into its own throw, writes stderr as a single '
-        'JSON document carrying the outer (terminating) error',
-        () async {
-          final result = await _runWith(_cliForNestedMiddleware(), [
-            'widget',
-            '--json',
-          ]);
+        'JSON document carrying the outer (terminating) error', () async {
+      final result = await _runWith(_cliForNestedMiddleware(), [
+        'widget',
+        '--json',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.conflict));
+      expect(result.exitCode, equals(ExitCode.conflict));
 
-          // The whole of stderr must decode as exactly one JSON document:
-          // two envelopes concatenated would fail this decode outright.
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('outer-middleware-saw-a-failure'));
-          expect(error['exitCode'], equals(ExitCode.conflict));
-        },
-      );
+      // The whole of stderr must decode as exactly one JSON document:
+      // two envelopes concatenated would fail this decode outright.
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-middleware-saw-a-failure'));
+      expect(error['exitCode'], equals(ExitCode.conflict));
+    });
 
-      test('the same nesting in text mode still writes only one message', () async {
+    test(
+      'the same nesting in text mode still writes only one message',
+      () async {
         final result = await _runWith(_cliForNestedMiddleware(), ['widget']);
 
         expect(result.exitCode, equals(ExitCode.conflict));
@@ -271,9 +262,9 @@ void main() {
           result.stderr,
           isNot(contains('inner-middleware-construction-blew-up')),
         );
-      });
-    },
-  );
+      },
+    );
+  });
 }
 
 // ── Test harness shared by every group ─────────────────────────────────────

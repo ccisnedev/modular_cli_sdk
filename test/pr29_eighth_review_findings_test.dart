@@ -332,115 +332,91 @@ ModularCli _cliWithWildcardRouteAndDeeperOptionalTailShortcut() {
 }
 
 void main() {
-  group(
-    'finding 1: the process exit code returned through the pipeline is '
-    "authoritative over the recorded error's own exitCode",
-    () {
-      test(
-        'a middleware that remaps a notFound result to genericError renders '
+  group('finding 1: the process exit code returned through the pipeline is '
+      "authoritative over the recorded error's own exitCode", () {
+    test('a middleware that remaps a notFound result to genericError renders '
         "the handler's own recorded error, stamped with the process's own "
-        "final exit code, never a StateError over the mismatch",
-        () async {
-          final result = await _runWith(
-            _cliRemapsNotFoundToGenericError(),
-            ['widget', '--json'],
-          );
+        "final exit code, never a StateError over the mismatch", () async {
+      final result = await _runWith(_cliRemapsNotFoundToGenericError(), [
+        'widget',
+        '--json',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.genericError));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('widget-not-found'));
-          expect(error['message'], equals('the widget was not found'));
-          expect(error['exitCode'], equals(ExitCode.genericError));
-          expect(
-            'error'.allMatches(result.stderr).length,
-            equals(1),
-            reason: 'the envelope must contain exactly one error object',
-          );
-        },
+      expect(result.exitCode, equals(ExitCode.genericError));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('widget-not-found'));
+      expect(error['message'], equals('the widget was not found'));
+      expect(error['exitCode'], equals(ExitCode.genericError));
+      expect(
+        'error'.allMatches(result.stderr).length,
+        equals(1),
+        reason: 'the envelope must contain exactly one error object',
       );
-    },
-  );
+    });
+  });
 
-  group(
-    'finding 2: outcomes are a stack of frames per dispatch level, not a '
-    'single record every next() call resets',
-    () {
-      test(
-        '(a) a middleware that records its own error before next(), whose '
-        'inner attempt records nothing, renders its own error',
-        () async {
-          final result = await _runWith(
-            _cliOuterErrorSurvivesASilentInner(),
-            ['widget', '--json'],
-          );
+  group('finding 2: outcomes are a stack of frames per dispatch level, not a '
+      'single record every next() call resets', () {
+    test('(a) a middleware that records its own error before next(), whose '
+        'inner attempt records nothing, renders its own error', () async {
+      final result = await _runWith(_cliOuterErrorSurvivesASilentInner(), [
+        'widget',
+        '--json',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.conflict));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('outer-recorded-before-next'));
-        },
-      );
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-recorded-before-next'));
+    });
 
-      test(
-        '(b) a middleware that records its own error before next(), whose '
+    test('(b) a middleware that records its own error before next(), whose '
         "inner attempt records its own, renders the inner attempt's error, "
-        "not the middleware's own baseline",
-        () async {
-          final result = await _runWith(
-            _cliInnerErrorSupersedesOuterBaseline(),
-            ['widget', '--json'],
-          );
+        "not the middleware's own baseline", () async {
+      final result = await _runWith(_cliInnerErrorSupersedesOuterBaseline(), [
+        'widget',
+        '--json',
+      ]);
 
-          expect(result.exitCode, equals(ExitCode.dataError));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('inner-recorded-its-own'));
-          expect(result.stderr, isNot(contains('outer-recorded-before-next')));
-        },
-      );
+      expect(result.exitCode, equals(ExitCode.dataError));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('inner-recorded-its-own'));
+      expect(result.stderr, isNot(contains('outer-recorded-before-next')));
+    });
 
-      test(
-        '(c) a retry whose second attempt succeeds still renders the '
+    test('(c) a retry whose second attempt succeeds still renders the '
         "enclosing middleware's own baseline error, not the first, "
-        'superseded attempt',
-        () async {
-          final result = await _runWith(
-            _cliRetryThatSucceedsStillRendersOuterBaseline(),
-            ['widget', '--json'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.conflict));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('outer-baseline-error'));
-          expect(result.stderr, isNot(contains('first-attempt-superseded')));
-        },
+        'superseded attempt', () async {
+      final result = await _runWith(
+        _cliRetryThatSucceedsStillRendersOuterBaseline(),
+        ['widget', '--json'],
       );
-    },
-  );
 
-  group(
-    'finding 3: an unresolved rejection is answered only from actual '
-    'routing progress, never a positional-count guess',
-    () {
-      test(
-        'a wildcard route and a deeper shortcut sharing the same first '
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-baseline-error'));
+      expect(result.stderr, isNot(contains('first-attempt-superseded')));
+    });
+  });
+
+  group('finding 3: an unresolved rejection is answered only from actual '
+      'routing progress, never a positional-count guess', () {
+    test('a wildcard route and a deeper shortcut sharing the same first '
         'positional name both remain viable at a missing-argument '
         "rejection for it, so the router's own rejection is kept, never a "
-        'success help render under the wrong contract',
-        () async {
-          final result = await _runWith(
-            _cliWithWildcardRouteAndDeeperOptionalTailShortcut(),
-            ['s', '--json', '--a', 'bad', '--help'],
-          );
-
-          expect(result.exitCode, isNot(equals(ExitCode.ok)));
-          expect(result.stdout, isEmpty);
-        },
+        'success help render under the wrong contract', () async {
+      final result = await _runWith(
+        _cliWithWildcardRouteAndDeeperOptionalTailShortcut(),
+        ['s', '--json', '--a', 'bad', '--help'],
       );
-    },
-  );
+
+      expect(result.exitCode, isNot(equals(ExitCode.ok)));
+      expect(result.stdout, isEmpty);
+    });
+  });
 }
 
 // ── Test harness ─────────────────────────────────────────────────────────────
