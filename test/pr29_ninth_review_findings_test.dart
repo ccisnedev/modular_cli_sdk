@@ -379,10 +379,10 @@ void main() {
 
     test('own, recorded strictly after a failing attempt, wins over that '
         "attempt's own downstream error", () async {
-      final result = await _runWith(
-        _cliOwnRecordedAfterAFailingAttemptWins(),
-        ['widget', '--json'],
-      );
+      final result = await _runWith(_cliOwnRecordedAfterAFailingAttemptWins(), [
+        'widget',
+        '--json',
+      ]);
 
       expect(result.exitCode, equals(ExitCode.conflict));
       final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
@@ -394,26 +394,29 @@ void main() {
 
   group('finding 2: overlapping next() calls from the same middleware '
       'invocation are a programming error', () {
-    test('a middleware that calls next() twice without awaiting the first '
-        'call throws a StateError naming the route, never merges the two', () async {
-      final out = MemorySink();
-      final err = MemorySink();
+    test(
+      'a middleware that calls next() twice without awaiting the first '
+      'call throws a StateError naming the route, never merges the two',
+      () async {
+        final out = MemorySink();
+        final err = MemorySink();
 
-      await expectLater(
-        () => _cliWithOverlappingNextCalls().run(
-          ['widget'],
-          stdout: out,
-          stderr: err,
-        ),
-        throwsA(
-          isA<StateError>().having(
-            (e) => e.message,
-            'message',
-            contains('widget'),
+        await expectLater(
+          () => _cliWithOverlappingNextCalls().run(
+            ['widget'],
+            stdout: out,
+            stderr: err,
           ),
-        ),
-      );
-    });
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('widget'),
+            ),
+          ),
+        );
+      },
+    );
   });
 
   group('finding 3: --help resolution enumerates every catalog candidate '
@@ -422,10 +425,12 @@ void main() {
         'shortcut one level deeper still, all remain viable at the missing '
         "second positional: the router's own rejection is kept, never a "
         'guessed success', () async {
-      final result = await _runWith(
-        _cliWithBareAndDeeperRouteSharingAName(),
-        ['s', '--json', '--help', '7'],
-      );
+      final result = await _runWith(_cliWithBareAndDeeperRouteSharingAName(), [
+        's',
+        '--json',
+        '--help',
+        '7',
+      ]);
 
       expect(result.exitCode, isNot(equals(ExitCode.ok)));
       expect(result.stdout, isEmpty);
@@ -450,7 +455,8 @@ void main() {
       expect(
         error.containsKey('contract'),
         isFalse,
-        reason: 'an ambiguous rejection must never attach any contract, '
+        reason:
+            'an ambiguous rejection must never attach any contract, '
             'the unrelated bare "s" one least of all',
       );
     });
@@ -461,10 +467,12 @@ void main() {
     test('two shortcuts sharing the prefix "s", only one of which still '
         'declares the missing second positional, resolve unambiguously to '
         "that one shortcut's own help", () async {
-      final result = await _runWith(
-        _cliWithTwoShortcutsSharingAPrefix(),
-        ['s', '--json', '--help', '7'],
-      );
+      final result = await _runWith(_cliWithTwoShortcutsSharingAPrefix(), [
+        's',
+        '--json',
+        '--help',
+        '7',
+      ]);
 
       expect(result.exitCode, equals(ExitCode.ok));
       final envelope = jsonDecode(result.stdout) as Map<String, dynamic>;

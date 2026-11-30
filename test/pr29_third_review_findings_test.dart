@@ -121,144 +121,131 @@ void main() {
   group(
     'finding 1: an invalid shortcut option value must not lose to --help',
     () {
-      test(
-        's --json --a bad --help reports the bad --a value instead of '
-        'granting help, even though the shortcut is absent from the '
-        'catalog and --b (required) was also omitted',
-        () async {
-          final result = await _runWith(_buildShortcutValidationCli(), [
-            's',
-            '--json',
-            '--a',
-            'bad',
-            '--help',
-          ]);
-
-          expect(result.exitCode, equals(ExitCode.validationFailed));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('validation-failed'));
-          expect(error['message'], contains('--a'));
-        },
-      );
-
-      test('a well-typed --a still lets --help win when --b is missing', () async {
+      test('s --json --a bad --help reports the bad --a value instead of '
+          'granting help, even though the shortcut is absent from the '
+          'catalog and --b (required) was also omitted', () async {
         final result = await _runWith(_buildShortcutValidationCli(), [
           's',
+          '--json',
           '--a',
-          '1',
+          'bad',
           '--help',
         ]);
 
-        expect(result.exitCode, equals(ExitCode.ok));
-      });
-    },
-  );
-
-  group(
-    'finding 2: a middleware that throws while building its own handler '
-    'must not escape run()',
-    () {
-      test('a synchronous throw from the outer (next) { ... } body is '
-          'caught, not just one from the returned inner handler', () async {
-        final cli = ModularCli(suggestionDistance: 2);
-        cli.query<_WidgetInput, _WidgetOutput>(
-          'widget',
-          (req) => _WidgetQuery(_WidgetInput()),
-          globals: true,
-          description: 'A route to dispatch middleware through',
-          contract: CliContract.none,
-        );
-        cli.use(
-          (next) {
-            // Thrown while the middleware is still being built, before the
-            // returned handler is ever invoked with a request.
-            throw CommandException(
-              id: 'middleware-construction-blew-up',
-              message: 'the middleware failed while building its handler',
-              exitCode: ExitCode.conflict,
-            );
-          },
-        );
-
-        final err = MemorySink();
-        final code = await cli.run(['widget'], stderr: err);
-
-        expect(code, equals(ExitCode.conflict));
-        expect(err.output, contains('middleware-construction-blew-up'));
-        expect(
-          err.output,
-          contains('the middleware failed while building its handler'),
-        );
-      });
-
-      test('writes the structured envelope under --json', () async {
-        final cli = ModularCli(suggestionDistance: 2);
-        cli.query<_WidgetInput, _WidgetOutput>(
-          'widget',
-          (req) => _WidgetQuery(_WidgetInput()),
-          globals: true,
-          description: 'A route to dispatch middleware through',
-          contract: CliContract.none,
-        );
-        cli.use(
-          (next) {
-            throw CommandException(
-              id: 'middleware-construction-blew-up',
-              message: 'the middleware failed while building its handler',
-              exitCode: ExitCode.conflict,
-            );
-          },
-        );
-
-        final err = MemorySink();
-        final code = await cli.run(['widget', '--json'], stderr: err);
-
-        expect(code, equals(ExitCode.conflict));
-        final envelope = jsonDecode(err.output) as Map<String, dynamic>;
+        expect(result.exitCode, equals(ExitCode.validationFailed));
+        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
         final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('middleware-construction-blew-up'));
-        expect(error['exitCode'], equals(ExitCode.conflict));
+        expect(error['id'], equals('validation-failed'));
+        expect(error['message'], contains('--a'));
       });
-    },
-  );
 
-  group(
-    'finding 3: a discrepancy followed by a step failure must not corrupt '
-    'JSON stderr',
-    () {
       test(
-        'stderr under --json decodes as a single JSON document, with the '
-        "discrepancy folded into the failure's own envelope",
+        'a well-typed --a still lets --help win when --b is missing',
         () async {
-          final result = await _runWith(_buildDiscrepancyFailureCli(), [
-            'thing',
-            '--apply',
-            '--autoapprove',
-            '--json',
+          final result = await _runWith(_buildShortcutValidationCli(), [
+            's',
+            '--a',
+            '1',
+            '--help',
           ]);
 
-          expect(result.exitCode, equals(ExitCode.genericError));
-
-          // Decoding the whole of stderr as one JSON document is only
-          // possible when no raw, non-JSON text (the "! ..." discrepancy
-          // line) was written ahead of the error envelope.
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('step-failed'));
-
-          final details = error['details'] as Map<String, dynamic>;
-          final discrepancies = details['discrepancies'] as List;
-          expect(discrepancies, hasLength(1));
-          final discrepancy = discrepancies.single as Map<String, dynamic>;
-          expect(discrepancy['index'], equals(0));
-
-          // stdout is unaffected: still a single decodable JSON document.
-          jsonDecode(result.stdout);
+          expect(result.exitCode, equals(ExitCode.ok));
         },
       );
     },
   );
+
+  group('finding 2: a middleware that throws while building its own handler '
+      'must not escape run()', () {
+    test('a synchronous throw from the outer (next) { ... } body is '
+        'caught, not just one from the returned inner handler', () async {
+      final cli = ModularCli(suggestionDistance: 2);
+      cli.query<_WidgetInput, _WidgetOutput>(
+        'widget',
+        (req) => _WidgetQuery(_WidgetInput()),
+        globals: true,
+        description: 'A route to dispatch middleware through',
+        contract: CliContract.none,
+      );
+      cli.use((next) {
+        // Thrown while the middleware is still being built, before the
+        // returned handler is ever invoked with a request.
+        throw CommandException(
+          id: 'middleware-construction-blew-up',
+          message: 'the middleware failed while building its handler',
+          exitCode: ExitCode.conflict,
+        );
+      });
+
+      final err = MemorySink();
+      final code = await cli.run(['widget'], stderr: err);
+
+      expect(code, equals(ExitCode.conflict));
+      expect(err.output, contains('middleware-construction-blew-up'));
+      expect(
+        err.output,
+        contains('the middleware failed while building its handler'),
+      );
+    });
+
+    test('writes the structured envelope under --json', () async {
+      final cli = ModularCli(suggestionDistance: 2);
+      cli.query<_WidgetInput, _WidgetOutput>(
+        'widget',
+        (req) => _WidgetQuery(_WidgetInput()),
+        globals: true,
+        description: 'A route to dispatch middleware through',
+        contract: CliContract.none,
+      );
+      cli.use((next) {
+        throw CommandException(
+          id: 'middleware-construction-blew-up',
+          message: 'the middleware failed while building its handler',
+          exitCode: ExitCode.conflict,
+        );
+      });
+
+      final err = MemorySink();
+      final code = await cli.run(['widget', '--json'], stderr: err);
+
+      expect(code, equals(ExitCode.conflict));
+      final envelope = jsonDecode(err.output) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('middleware-construction-blew-up'));
+      expect(error['exitCode'], equals(ExitCode.conflict));
+    });
+  });
+
+  group('finding 3: a discrepancy followed by a step failure must not corrupt '
+      'JSON stderr', () {
+    test('stderr under --json decodes as a single JSON document, with the '
+        "discrepancy folded into the failure's own envelope", () async {
+      final result = await _runWith(_buildDiscrepancyFailureCli(), [
+        'thing',
+        '--apply',
+        '--autoapprove',
+        '--json',
+      ]);
+
+      expect(result.exitCode, equals(ExitCode.genericError));
+
+      // Decoding the whole of stderr as one JSON document is only
+      // possible when no raw, non-JSON text (the "! ..." discrepancy
+      // line) was written ahead of the error envelope.
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('step-failed'));
+
+      final details = error['details'] as Map<String, dynamic>;
+      final discrepancies = details['discrepancies'] as List;
+      expect(discrepancies, hasLength(1));
+      final discrepancy = discrepancies.single as Map<String, dynamic>;
+      expect(discrepancy['index'], equals(0));
+
+      // stdout is unaffected: still a single decodable JSON document.
+      jsonDecode(result.stdout);
+    });
+  });
 }
 
 // ── Test harness shared by every group ─────────────────────────────────────

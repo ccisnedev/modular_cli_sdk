@@ -78,7 +78,8 @@ class _RetryState {
 /// Throws [firstThrow] on its first call; every call after that succeeds
 /// with a [_CodedOutput] carrying [secondCode], which may itself be
 /// nonzero.
-class _ThrowThenNonzeroSuccessQuery implements Query<_WidgetInput, _CodedOutput> {
+class _ThrowThenNonzeroSuccessQuery
+    implements Query<_WidgetInput, _CodedOutput> {
   _ThrowThenNonzeroSuccessQuery(
     this.state, {
     required this.firstThrow,
@@ -106,7 +107,11 @@ class _ThrowThenNonzeroSuccessQuery implements Query<_WidgetInput, _CodedOutput>
 /// Throws [first] on its first call and [second] on every call after: both
 /// attempts fail, but with different errors.
 class _ThrowTwiceDifferentQuery implements Query<_WidgetInput, _WidgetOutput> {
-  _ThrowTwiceDifferentQuery(this.state, {required this.first, required this.second});
+  _ThrowTwiceDifferentQuery(
+    this.state, {
+    required this.first,
+    required this.second,
+  });
 
   final _RetryState state;
   final CommandException first;
@@ -247,70 +252,55 @@ ModularCli _cliWithOrdinaryRouteAndDeeperShortcutSharingAWord() {
 }
 
 void main() {
-  group(
-    'finding 1: what run() renders must correspond to the final dispatch '
-    'attempt, never a superseded one',
-    () {
-      test(
-        'a retry whose second attempt succeeds with a nonzero exit code '
+  group('finding 1: what run() renders must correspond to the final dispatch '
+      'attempt, never a superseded one', () {
+    test('a retry whose second attempt succeeds with a nonzero exit code '
         'renders nothing, and the process exit code is the final '
-        "attempt's own, not the first attempt's stale error",
-        () async {
-          final result = await _runWith(
-            _cliRetrySucceedsWithNonzeroExitCode(_RetryState()),
-            ['widget', '--json'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.notFound));
-          expect(result.stderr, isEmpty);
-          expect(result.stderr, isNot(contains('first-attempt-failed')));
-        },
+        "attempt's own, not the first attempt's stale error", () async {
+      final result = await _runWith(
+        _cliRetrySucceedsWithNonzeroExitCode(_RetryState()),
+        ['widget', '--json'],
       );
 
-      test(
-        "a retry whose second attempt throws a different error renders "
+      expect(result.exitCode, equals(ExitCode.notFound));
+      expect(result.stderr, isEmpty);
+      expect(result.stderr, isNot(contains('first-attempt-failed')));
+    });
+
+    test("a retry whose second attempt throws a different error renders "
         "only the final attempt's own error, at the final attempt's own "
-        'exit code',
-        () async {
-          final result = await _runWith(
-            _cliRetryThrowsDifferentErrorEachAttempt(_RetryState()),
-            ['widget', '--json'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.conflict));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('second-attempt-error'));
-          expect(error['exitCode'], equals(ExitCode.conflict));
-          expect(result.stderr, isNot(contains('first-attempt-error')));
-        },
+        'exit code', () async {
+      final result = await _runWith(
+        _cliRetryThrowsDifferentErrorEachAttempt(_RetryState()),
+        ['widget', '--json'],
       );
-    },
-  );
 
-  group(
-    'finding 2: a name-only catalog match must not override a shortcut the '
-    'invocation positionally matches further',
-    () {
-      test(
-        'a badly typed value on the deeper shortcut\'s own option fails '
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('second-attempt-error'));
+      expect(error['exitCode'], equals(ExitCode.conflict));
+      expect(result.stderr, isNot(contains('first-attempt-error')));
+    });
+  });
+
+  group('finding 2: a name-only catalog match must not override a shortcut the '
+      'invocation positionally matches further', () {
+    test('a badly typed value on the deeper shortcut\'s own option fails '
         "validation against the shortcut's contract, not the shallower "
-        "ordinary route's",
-        () async {
-          final result = await _runWith(
-            _cliWithOrdinaryRouteAndDeeperShortcutSharingAWord(),
-            ['s', '--json', '--a', 'bad', '--help', '7'],
-          );
-
-          expect(result.exitCode, equals(ExitCode.validationFailed));
-          final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(error['id'], equals('validation-failed'));
-          expect(error['message'], contains('--a'));
-        },
+        "ordinary route's", () async {
+      final result = await _runWith(
+        _cliWithOrdinaryRouteAndDeeperShortcutSharingAWord(),
+        ['s', '--json', '--a', 'bad', '--help', '7'],
       );
-    },
-  );
+
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
+  });
 }
 
 // ── Test harness ─────────────────────────────────────────────────────────────

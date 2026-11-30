@@ -205,10 +205,7 @@ ModularCli _cliQueryThrowsWithEscalatingMiddleware() {
 }
 
 ModularCli _cliApprovalRefusedWithEscalatingMiddleware() {
-  final cli = ModularCli(
-    suggestionDistance: 2,
-    approver: (_) async => false,
-  );
+  final cli = ModularCli(suggestionDistance: 2, approver: (_) async => false);
   cli.command<TouchInput, TouchOutput>(
     'touch',
     (req) => TouchCommand(TouchInput()),
@@ -372,7 +369,8 @@ ModularCli _cliForRecursiveRunThatSucceedsThenParentFails(
       capture,
       ownError: CommandException(
         id: 'outer-failed-after-successful-nested-run',
-        message: "the outer query's own work failed, after its nested run "
+        message:
+            "the outer query's own work failed, after its nested run "
             'had already succeeded',
         exitCode: ExitCode.dataError,
       ),
@@ -455,7 +453,8 @@ ModularCli _cliForRecursiveRunPreservingParentErrorRecordedFirst(
       capture,
       CommandException(
         id: 'outer-error-recorded-before-nested-run',
-        message: "the outer's own error, recorded before its nested run() "
+        message:
+            "the outer's own error, recorded before its nested run() "
             'call even started',
         exitCode: ExitCode.dataError,
       ),
@@ -737,12 +736,12 @@ ModularCli _cliWithAmbiguousSharedPrefixShortcuts() {
 }
 
 void main() {
-  group(
-    'finding 1: a handler\'s own thrown error and an outer middleware\'s '
-    'escalation must not both be rendered',
-    () {
-      test('a query that throws, escalated by an outer middleware, writes '
-          'stderr as a single JSON document carrying only the outer error', () async {
+  group('finding 1: a handler\'s own thrown error and an outer middleware\'s '
+      'escalation must not both be rendered', () {
+    test(
+      'a query that throws, escalated by an outer middleware, writes '
+      'stderr as a single JSON document carrying only the outer error',
+      () async {
         final result = await _runWith(
           _cliQueryThrowsWithEscalatingMiddleware(),
           ['widget', '--json'],
@@ -752,145 +751,125 @@ void main() {
         final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
         final error = envelope['error'] as Map<String, dynamic>;
         expect(error['id'], equals('outer-escalated-the-failure'));
-      });
+      },
+    );
 
-      test('an approval refusal, escalated by an outer middleware, writes '
-          'only the outer error', () async {
-        final result = await _runWith(
-          _cliApprovalRefusedWithEscalatingMiddleware(),
-          ['touch', '--apply', '--json'],
-        );
-
-        expect(result.exitCode, equals(ExitCode.conflict));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('outer-escalated-the-failure'));
-        expect(result.stderr, isNot(contains('approval-refused')));
-      });
-
-      test('a failed step, escalated by an outer middleware, writes only '
-          'the outer error', () async {
-        final result = await _runWith(
-          _cliStepFailedWithEscalatingMiddleware(),
-          ['touch', '--apply', '--autoapprove', '--json'],
-        );
-
-        expect(result.exitCode, equals(ExitCode.conflict));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('outer-escalated-the-failure'));
-        expect(result.stderr, isNot(contains('disk-full')));
-      });
-    },
-  );
-
-  group(
-    'finding 2: a recorded error must not be rendered once the invocation '
-    'actually finished at exit 0',
-    () {
-      test('an inner failure an outer middleware recovers from (returning '
-          '0) renders nothing and exits 0', () async {
-        final result = await _runWith(
-          _cliInnerFailureRecoveredByOuter(),
-          ['widget', '--json'],
-        );
-
-        expect(result.exitCode, equals(ExitCode.ok));
-        expect(result.stderr, isEmpty);
-      });
-
-      test('a retry that succeeds on its second attempt renders nothing '
-          'and exits 0', () async {
-        final result = await _runWith(
-          _cliRetryThatSucceeds(_FlakyState()),
-          ['widget', '--json'],
-        );
-
-        expect(result.exitCode, equals(ExitCode.ok));
-        expect(result.stderr, isEmpty);
-      });
-    },
-  );
-
-  group(
-    'finding 3: the recorded error is invocation-local, not shared '
-    'instance state',
-    () {
-      test(
-        'a recursive cli.run() call that fails does not leak into the '
-        'outer call that went on to finish, legitimately, at exit 0',
-        () async {
-          final capture = _RecursiveCapture();
-          final outerErr = MemorySink();
-          final outerCode = await _cliForRecursiveRun(capture).run(
-            ['outer', '--json'],
-            stdout: MemorySink(),
-            stderr: outerErr,
-          );
-
-          // The nested call genuinely failed, escalated by the same
-          // middleware the outer call also goes through.
-          expect(capture.innerExitCode, equals(ExitCode.conflict));
-          expect(capture.innerStderr, contains('escalated-inner-fail'));
-
-          // The outer call did no throwing of its own: it must finish at
-          // exit 0 and render nothing, regardless of what the nested call
-          // already recorded and rendered for itself.
-          expect(outerCode, equals(ExitCode.ok));
-          expect(outerErr.output, isEmpty);
-        },
+    test('an approval refusal, escalated by an outer middleware, writes '
+        'only the outer error', () async {
+      final result = await _runWith(
+        _cliApprovalRefusedWithEscalatingMiddleware(),
+        ['touch', '--apply', '--json'],
       );
 
-      test(
-        'a nested cli.run() call that succeeds does not leak into, or get '
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-escalated-the-failure'));
+      expect(result.stderr, isNot(contains('approval-refused')));
+    });
+
+    test('a failed step, escalated by an outer middleware, writes only '
+        'the outer error', () async {
+      final result = await _runWith(_cliStepFailedWithEscalatingMiddleware(), [
+        'touch',
+        '--apply',
+        '--autoapprove',
+        '--json',
+      ]);
+
+      expect(result.exitCode, equals(ExitCode.conflict));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-escalated-the-failure'));
+      expect(result.stderr, isNot(contains('disk-full')));
+    });
+  });
+
+  group('finding 2: a recorded error must not be rendered once the invocation '
+      'actually finished at exit 0', () {
+    test('an inner failure an outer middleware recovers from (returning '
+        '0) renders nothing and exits 0', () async {
+      final result = await _runWith(_cliInnerFailureRecoveredByOuter(), [
+        'widget',
+        '--json',
+      ]);
+
+      expect(result.exitCode, equals(ExitCode.ok));
+      expect(result.stderr, isEmpty);
+    });
+
+    test('a retry that succeeds on its second attempt renders nothing '
+        'and exits 0', () async {
+      final result = await _runWith(_cliRetryThatSucceeds(_FlakyState()), [
+        'widget',
+        '--json',
+      ]);
+
+      expect(result.exitCode, equals(ExitCode.ok));
+      expect(result.stderr, isEmpty);
+    });
+  });
+
+  group('finding 3: the recorded error is invocation-local, not shared '
+      'instance state', () {
+    test('a recursive cli.run() call that fails does not leak into the '
+        'outer call that went on to finish, legitimately, at exit 0', () async {
+      final capture = _RecursiveCapture();
+      final outerErr = MemorySink();
+      final outerCode = await _cliForRecursiveRun(
+        capture,
+      ).run(['outer', '--json'], stdout: MemorySink(), stderr: outerErr);
+
+      // The nested call genuinely failed, escalated by the same
+      // middleware the outer call also goes through.
+      expect(capture.innerExitCode, equals(ExitCode.conflict));
+      expect(capture.innerStderr, contains('escalated-inner-fail'));
+
+      // The outer call did no throwing of its own: it must finish at
+      // exit 0 and render nothing, regardless of what the nested call
+      // already recorded and rendered for itself.
+      expect(outerCode, equals(ExitCode.ok));
+      expect(outerErr.output, isEmpty);
+    });
+
+    test('a nested cli.run() call that succeeds does not leak into, or get '
         "overwritten by, the parent's own error once the parent goes on to "
-        'fail with its own error afterwards',
-        () async {
-          final capture = _RecursiveCapture();
-          final outerErr = MemorySink();
-          final outerCode = await _cliForRecursiveRunThatSucceedsThenParentFails(
-            capture,
-          ).run(
-            ['outer-fails', '--json'],
-            stdout: MemorySink(),
-            stderr: outerErr,
-          );
+        'fail with its own error afterwards', () async {
+      final capture = _RecursiveCapture();
+      final outerErr = MemorySink();
+      final outerCode = await _cliForRecursiveRunThatSucceedsThenParentFails(
+        capture,
+      ).run(['outer-fails', '--json'], stdout: MemorySink(), stderr: outerErr);
 
-          // The nested call genuinely succeeded, and rendered nothing of
-          // its own.
-          expect(capture.innerExitCode, equals(ExitCode.ok));
-          expect(capture.innerStderr, isEmpty);
+      // The nested call genuinely succeeded, and rendered nothing of
+      // its own.
+      expect(capture.innerExitCode, equals(ExitCode.ok));
+      expect(capture.innerStderr, isEmpty);
 
-          // The outer call's own error, recorded strictly after the nested
-          // call already returned, is what renders: exactly once, and it
-          // is the outer query's own error, not anything left behind by
-          // the nested call (there was nothing to leave behind) and not
-          // duplicated.
-          expect(outerCode, equals(ExitCode.dataError));
-          final envelope = jsonDecode(outerErr.output) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(
-            error['id'],
-            equals('outer-failed-after-successful-nested-run'),
-          );
-          expect(
-            'error'.allMatches(outerErr.output).length,
-            equals(1),
-            reason: 'the envelope must contain exactly one error object',
-          );
-        },
+      // The outer call's own error, recorded strictly after the nested
+      // call already returned, is what renders: exactly once, and it
+      // is the outer query's own error, not anything left behind by
+      // the nested call (there was nothing to leave behind) and not
+      // duplicated.
+      expect(outerCode, equals(ExitCode.dataError));
+      final envelope = jsonDecode(outerErr.output) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-failed-after-successful-nested-run'));
+      expect(
+        'error'.allMatches(outerErr.output).length,
+        equals(1),
+        reason: 'the envelope must contain exactly one error object',
       );
+    });
 
-      test(
-        'a middleware that records the parent error before a nested '
+    test('a middleware that records the parent error before a nested '
         "cli.run() call that succeeds, then returns the original nonzero "
         'code without re-recording, still renders the parent error '
-        '(round-8 review finding 4)',
-        () async {
-          final capture = _RecursiveCapture();
-          final outerErr = MemorySink();
-          final outerCode =
-              await _cliForRecursiveRunPreservingParentErrorRecordedFirst(
+        '(round-8 review finding 4)', () async {
+      final capture = _RecursiveCapture();
+      final outerErr = MemorySink();
+      final outerCode =
+          await _cliForRecursiveRunPreservingParentErrorRecordedFirst(
             capture,
           ).run(
             ['outer-preserves', '--json'],
@@ -898,110 +877,101 @@ void main() {
             stderr: outerErr,
           );
 
-          // The nested call genuinely succeeded, and rendered nothing of
-          // its own.
-          expect(capture.innerExitCode, equals(ExitCode.ok));
-          expect(capture.innerStderr, isEmpty);
+      // The nested call genuinely succeeded, and rendered nothing of
+      // its own.
+      expect(capture.innerExitCode, equals(ExitCode.ok));
+      expect(capture.innerStderr, isEmpty);
 
-          // The outer's own error, recorded strictly *before* the nested
-          // call even started, is what renders: exactly once, even though
-          // the nested call ran to completion, and the outer's own leaf
-          // handler ran too, in between it being recorded and the
-          // middleware returning its exit code directly.
-          expect(outerCode, equals(ExitCode.dataError));
-          final envelope = jsonDecode(outerErr.output) as Map<String, dynamic>;
-          final error = envelope['error'] as Map<String, dynamic>;
-          expect(
-            error['id'],
-            equals('outer-error-recorded-before-nested-run'),
-          );
-          expect(
-            '"id"'.allMatches(outerErr.output).length,
-            equals(1),
-            reason: 'the envelope must contain exactly one error object',
-          );
-        },
+      // The outer's own error, recorded strictly *before* the nested
+      // call even started, is what renders: exactly once, even though
+      // the nested call ran to completion, and the outer's own leaf
+      // handler ran too, in between it being recorded and the
+      // middleware returning its exit code directly.
+      expect(outerCode, equals(ExitCode.dataError));
+      final envelope = jsonDecode(outerErr.output) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('outer-error-recorded-before-nested-run'));
+      expect(
+        '"id"'.allMatches(outerErr.output).length,
+        equals(1),
+        reason: 'the envelope must contain exactly one error object',
       );
+    });
 
-      test(
-        'two concurrent run() calls on the same instance each render only '
+    test('two concurrent run() calls on the same instance each render only '
         "their own error, not the other's, proven with an explicit barrier "
         'rather than incidental scheduling: fail-b runs to completion '
         "entirely while fail-a is still suspended, mid-dispatch, on its "
-        'own error already having been recorded',
-        () async {
-          final barrierA = Completer<void>();
-          // Round-8 review finding 4: an explicit acknowledgement that
-          // fail-a's own dispatch has actually reached barrierA, awaited
-          // below before fail-b's run() call even starts, so the ordering
-          // this test relies on is established by a real signal, not by
-          // fail-a's run() call merely having been started (and not yet
-          // awaited) before fail-b's own call begins.
-          final reachedBarrierA = Completer<void>();
-          final cli = _cliForConcurrentRunsWithBarrier(
-            barrierA,
-            reachedBarrierA: reachedBarrierA,
-          );
-          final errA = MemorySink();
-          final errB = MemorySink();
-
-          final runA = cli.run(
-            ['fail-a', '--json'],
-            stdout: MemorySink(),
-            stderr: errA,
-          );
-          await reachedBarrierA.future;
-
-          // fail-b's whole run() call, start to finish, happens while
-          // fail-a is parked on barrierA, after fail-a's own error has
-          // already been recorded by the escalating middleware but before
-          // ModularCli.run() has read it back to render it.
-          final codeB = await cli.run(
-            ['fail-b', '--json'],
-            stdout: MemorySink(),
-            stderr: errB,
-          );
-          expect(codeB, equals(ExitCode.conflict));
-          final envelopeB = jsonDecode(errB.output) as Map<String, dynamic>;
-          expect(
-            (envelopeB['error'] as Map<String, dynamic>)['id'],
-            equals('escalated-fail-b'),
-          );
-
-          // Only now does fail-a's own dispatch resume and finish.
-          barrierA.complete();
-          final codeA = await runA;
-          expect(codeA, equals(ExitCode.conflict));
-          final envelopeA = jsonDecode(errA.output) as Map<String, dynamic>;
-          expect(
-            (envelopeA['error'] as Map<String, dynamic>)['id'],
-            equals('escalated-fail-a'),
-          );
-        },
+        'own error already having been recorded', () async {
+      final barrierA = Completer<void>();
+      // Round-8 review finding 4: an explicit acknowledgement that
+      // fail-a's own dispatch has actually reached barrierA, awaited
+      // below before fail-b's run() call even starts, so the ordering
+      // this test relies on is established by a real signal, not by
+      // fail-a's run() call merely having been started (and not yet
+      // awaited) before fail-b's own call begins.
+      final reachedBarrierA = Completer<void>();
+      final cli = _cliForConcurrentRunsWithBarrier(
+        barrierA,
+        reachedBarrierA: reachedBarrierA,
       );
-    },
-  );
+      final errA = MemorySink();
+      final errB = MemorySink();
 
-  group(
-    'finding 4: a literal-prefix alias key must not overwrite a different '
-    "shortcut's exact key",
-    () {
-      test('the bare shortcut "s" validates against its own contract, not '
-          'the one "s <id>" declares', () async {
-        final result = await _runWith(
-          _cliWithBareAndPositionalShortcutsSharingAWord(),
-          ['s', '--json', '--a', 'bad', '--help'],
-        );
+      final runA = cli.run(
+        ['fail-a', '--json'],
+        stdout: MemorySink(),
+        stderr: errA,
+      );
+      await reachedBarrierA.future;
 
-        expect(result.exitCode, equals(ExitCode.validationFailed));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('validation-failed'));
-        expect(error['message'], contains('--a'));
-      });
+      // fail-b's whole run() call, start to finish, happens while
+      // fail-a is parked on barrierA, after fail-a's own error has
+      // already been recorded by the escalating middleware but before
+      // ModularCli.run() has read it back to render it.
+      final codeB = await cli.run(
+        ['fail-b', '--json'],
+        stdout: MemorySink(),
+        stderr: errB,
+      );
+      expect(codeB, equals(ExitCode.conflict));
+      final envelopeB = jsonDecode(errB.output) as Map<String, dynamic>;
+      expect(
+        (envelopeB['error'] as Map<String, dynamic>)['id'],
+        equals('escalated-fail-b'),
+      );
 
-      test('"s <id>" still validates against its own contract afterwards',
-          () async {
+      // Only now does fail-a's own dispatch resume and finish.
+      barrierA.complete();
+      final codeA = await runA;
+      expect(codeA, equals(ExitCode.conflict));
+      final envelopeA = jsonDecode(errA.output) as Map<String, dynamic>;
+      expect(
+        (envelopeA['error'] as Map<String, dynamic>)['id'],
+        equals('escalated-fail-a'),
+      );
+    });
+  });
+
+  group('finding 4: a literal-prefix alias key must not overwrite a different '
+      "shortcut's exact key", () {
+    test('the bare shortcut "s" validates against its own contract, not '
+        'the one "s <id>" declares', () async {
+      final result = await _runWith(
+        _cliWithBareAndPositionalShortcutsSharingAWord(),
+        ['s', '--json', '--a', 'bad', '--help'],
+      );
+
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
+
+    test(
+      '"s <id>" still validates against its own contract afterwards',
+      () async {
         final result = await _runWith(
           _cliWithBareAndPositionalShortcutsSharingAWord(),
           // Options go before the trailing positional operand, per
@@ -1013,105 +983,102 @@ void main() {
         // `--a` is declared as a string on this shortcut, so "ok" is a
         // perfectly valid value: nothing to report, --help wins.
         expect(result.exitCode, equals(ExitCode.ok));
-      });
-    },
-  );
+      },
+    );
+  });
 
-  group(
-    'finding 5: a shortcut with no literal words registers the prefix key '
-    "cli_router's own rejection actually reports",
-    () {
-      test('a root shortcut with only a positional ("<id>") is still '
-          'consulted when nothing was consumed', () async {
-        final result = await _runWith(
-          _cliWithRootPositionalOnlyShortcut(),
-          ['--json', '--a', 'bad', '--help'],
-        );
+  group('finding 5: a shortcut with no literal words registers the prefix key '
+      "cli_router's own rejection actually reports", () {
+    test('a root shortcut with only a positional ("<id>") is still '
+        'consulted when nothing was consumed', () async {
+      final result = await _runWith(_cliWithRootPositionalOnlyShortcut(), [
+        '--json',
+        '--a',
+        'bad',
+        '--help',
+      ]);
 
-        expect(result.exitCode, equals(ExitCode.validationFailed));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('validation-failed'));
-        expect(error['message'], contains('--a'));
-      });
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
 
-      test('the same shape mounted under a module ("m <id>") is keyed by '
-          'the module name alone, not "m " with a trailing space', () async {
-        final result = await _runWith(
-          _cliWithModuleMountedPositionalOnlyShortcut(),
-          ['m', '--json', '--a', 'bad', '--help'],
-        );
+    test('the same shape mounted under a module ("m <id>") is keyed by '
+        'the module name alone, not "m " with a trailing space', () async {
+      final result = await _runWith(
+        _cliWithModuleMountedPositionalOnlyShortcut(),
+        ['m', '--json', '--a', 'bad', '--help'],
+      );
 
-        expect(result.exitCode, equals(ExitCode.validationFailed));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('validation-failed'));
-        expect(error['message'], contains('--a'));
-      });
-    },
-  );
+      expect(result.exitCode, equals(ExitCode.validationFailed));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('validation-failed'));
+      expect(error['message'], contains('--a'));
+    });
+  });
 
-  group(
-    'finding 6: a resolved mounted shortcut shows its full mounted route '
-    'in its own --help',
-    () {
-      test('text mode shows "Usage: m s", not "Usage: s"', () async {
-        final result = await _runWith(
-          _cliWithModuleMountedLiteralShortcut(),
-          ['m', 's', '--help'],
-        );
+  group('finding 6: a resolved mounted shortcut shows its full mounted route '
+      'in its own --help', () {
+    test('text mode shows "Usage: m s", not "Usage: s"', () async {
+      final result = await _runWith(_cliWithModuleMountedLiteralShortcut(), [
+        'm',
+        's',
+        '--help',
+      ]);
 
-        expect(result.exitCode, equals(ExitCode.ok));
-        expect(result.stdout, contains('Usage: m s'));
-        expect(result.stdout, isNot(contains('Usage: s\n')));
-      });
+      expect(result.exitCode, equals(ExitCode.ok));
+      expect(result.stdout, contains('Usage: m s'));
+      expect(result.stdout, isNot(contains('Usage: s\n')));
+    });
 
-      test('JSON mode reports "route": "m s"', () async {
-        final result = await _runWith(
-          _cliWithModuleMountedLiteralShortcut(),
-          ['m', 's', '--json', '--help'],
-        );
+    test('JSON mode reports "route": "m s"', () async {
+      final result = await _runWith(_cliWithModuleMountedLiteralShortcut(), [
+        'm',
+        's',
+        '--json',
+        '--help',
+      ]);
 
-        expect(result.exitCode, equals(ExitCode.ok));
-        final json = jsonDecode(result.stdout) as Map<String, dynamic>;
-        expect(json['route'], equals('m s'));
-      });
-    },
-  );
+      expect(result.exitCode, equals(ExitCode.ok));
+      final json = jsonDecode(result.stdout) as Map<String, dynamic>;
+      expect(json['route'], equals('m s'));
+    });
+  });
 
-  group(
-    'the ambiguous two-candidate case: --help must not win silently, and '
-    'no contract may be guessed',
-    () {
-      test('"s --help" with two shortcuts sharing the same required '
-          'parameter at the same prefix reports the router\'s own '
-          'rejection instead of granting help', () async {
-        final result = await _runWith(
-          _cliWithAmbiguousSharedPrefixShortcuts(),
-          ['s', '--json', '--help'],
-        );
+  group('the ambiguous two-candidate case: --help must not win silently, and '
+      'no contract may be guessed', () {
+    test('"s --help" with two shortcuts sharing the same required '
+        'parameter at the same prefix reports the router\'s own '
+        'rejection instead of granting help', () async {
+      final result = await _runWith(_cliWithAmbiguousSharedPrefixShortcuts(), [
+        's',
+        '--json',
+        '--help',
+      ]);
 
-        expect(result.exitCode, equals(ExitCode.invalidUsage));
-        final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
-        final error = envelope['error'] as Map<String, dynamic>;
-        expect(error['id'], equals('missing-argument'));
-        // Not attributed to either shortcut's own contract.
-        expect(envelope['error'], isNot(contains('contract')));
-      });
+      expect(result.exitCode, equals(ExitCode.invalidUsage));
+      final envelope = jsonDecode(result.stderr) as Map<String, dynamic>;
+      final error = envelope['error'] as Map<String, dynamic>;
+      expect(error['id'], equals('missing-argument'));
+      // Not attributed to either shortcut's own contract.
+      expect(envelope['error'], isNot(contains('contract')));
+    });
 
-      test('the same ambiguity in text mode writes an error, not a usage '
-          'line', () async {
-        final result = await _runWith(
-          _cliWithAmbiguousSharedPrefixShortcuts(),
-          ['s', '--help'],
-        );
+    test('the same ambiguity in text mode writes an error, not a usage '
+        'line', () async {
+      final result = await _runWith(_cliWithAmbiguousSharedPrefixShortcuts(), [
+        's',
+        '--help',
+      ]);
 
-        expect(result.exitCode, equals(ExitCode.invalidUsage));
-        expect(result.stderr, contains('Error:'));
-        expect(result.stderr, isNot(contains('Usage:')));
-      });
-    },
-  );
+      expect(result.exitCode, equals(ExitCode.invalidUsage));
+      expect(result.stderr, contains('Error:'));
+      expect(result.stderr, isNot(contains('Usage:')));
+    });
+  });
 }
 
 // ── Test harness shared by every group ─────────────────────────────────────

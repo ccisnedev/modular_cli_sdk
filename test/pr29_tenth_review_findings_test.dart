@@ -142,10 +142,7 @@ CliMiddleware _recordsOwnWhileFirstAttemptIsSuspendedThenSilentlyRetries(
 ) => (next) {
   return (req) async {
     final pending = next(req);
-    JsonCliOutput(
-      stdout: req.stdout,
-      stderr: req.stderr,
-    ).writeError(ownError);
+    JsonCliOutput(stdout: req.stdout, stderr: req.stderr).writeError(ownError);
     gate.complete();
     await pending;
     await next(req);
@@ -165,7 +162,8 @@ ModularCli _cliOwnRecordedWhileFirstAttemptSuspendedSurvivesASilentRetry(
       gate,
       CommandException(
         id: 'first-attempt-suspended-then-superseded',
-        message: 'the first attempt was still suspended when own recorded '
+        message:
+            'the first attempt was still suspended when own recorded '
             'over it, then was superseded by a silent retry',
         exitCode: ExitCode.apiError,
       ),
@@ -177,7 +175,8 @@ ModularCli _cliOwnRecordedWhileFirstAttemptSuspendedSurvivesASilentRetry(
     _recordsOwnWhileFirstAttemptIsSuspendedThenSilentlyRetries(
       CommandException(
         id: 'own-recorded-while-first-attempt-suspended',
-        message: 'recorded while the first attempt was still in flight, '
+        message:
+            'recorded while the first attempt was still in flight, '
             'concurrently',
         exitCode: ExitCode.conflict,
       ),
@@ -244,10 +243,7 @@ _recordsOwnRightAfterDownstreamRecordsMidFlightThenSilentlyRetries(
 ) => (next) {
   return (req) async {
     final pending = next(req);
-    JsonCliOutput(
-      stdout: req.stdout,
-      stderr: req.stderr,
-    ).writeError(ownError);
+    JsonCliOutput(stdout: req.stdout, stderr: req.stderr).writeError(ownError);
     gate.complete();
     await pending;
     await next(req);
@@ -269,7 +265,8 @@ ModularCli _cliOwnRecordedRightAfterDownstreamsMidFlightRecordSurvivesRetry(
       gate,
       CommandException(
         id: 'downstream-recorded-mid-flight-then-superseded',
-        message: 'downstream recorded mid-dispatch, concurrently with own, '
+        message:
+            'downstream recorded mid-dispatch, concurrently with own, '
             'then was itself superseded by a silent retry',
         exitCode: ExitCode.dataError,
       ),
@@ -281,7 +278,8 @@ ModularCli _cliOwnRecordedRightAfterDownstreamsMidFlightRecordSurvivesRetry(
     _recordsOwnRightAfterDownstreamRecordsMidFlightThenSilentlyRetries(
       CommandException(
         id: 'own-recorded-concurrently-with-downstreams-mid-flight-record',
-        message: 'recorded while downstream, having just recorded its own '
+        message:
+            'recorded while downstream, having just recorded its own '
             'mid-flight error, was still suspended',
         exitCode: ExitCode.conflict,
       ),
@@ -301,7 +299,8 @@ ModularCli _cliOwnRecordedRightAfterDownstreamsMidFlightRecordSurvivesRetry(
 /// `pr29_ninth_review_findings_test.dart`, but with the shared name empty
 /// rather than `s`, so `CliRejection.consumed` is empty at the rejection
 /// this ambiguity produces.
-ModularCli _cliWithRootPositionalOnlyRouteAndDeeperShortcutSharingEmptyPrefix() {
+ModularCli
+_cliWithRootPositionalOnlyRouteAndDeeperShortcutSharingEmptyPrefix() {
   final cli = ModularCli(suggestionDistance: 2);
   cli.query<_WidgetInput, _WidgetOutput>(
     '<id> <sub>',

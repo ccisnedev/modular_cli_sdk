@@ -153,13 +153,16 @@ ModularCli _cliWithADeveloperRegisteredHelpRoute() {
 void main() {
   group('finding 1: a shortcut named help is recognized as a developer\'s '
       'own help before the built-in default is ever registered over it', () {
-    test('an explicit ["help"] invocation dispatches to the shortcut\'s own '
-        'target, never throwing on a conflicting built-in registration', () async {
-      final result = await _runWith(_cliWithAShortcutNamedHelp(), ['help']);
+    test(
+      'an explicit ["help"] invocation dispatches to the shortcut\'s own '
+      'target, never throwing on a conflicting built-in registration',
+      () async {
+        final result = await _runWith(_cliWithAShortcutNamedHelp(), ['help']);
 
-      expect(result.exitCode, equals(ExitCode.ok));
-      expect(result.stdout, contains('manual-ran'));
-    });
+        expect(result.exitCode, equals(ExitCode.ok));
+        expect(result.stdout, contains('manual-ran'));
+      },
+    );
 
     test('a bare invocation ([]) dispatches to the very same shortcut '
         "target, since no root route or shortcut claims it and help itself "
@@ -192,22 +195,25 @@ void main() {
       "the catalog on every run() call, so repeated bare invocations on the "
       'same instance never flip between the built-in-catalog path and the '
       'through-the-router path', () {
-    test('three repeated bare run([]) calls on the same instance, with a '
-        'middleware that always fails once actually dispatched, all '
-        'succeed identically: none of them ever reaches that middleware', () async {
-      final cli = _cliWithNoHelpAndAnAlwaysFailingMiddleware();
+    test(
+      'three repeated bare run([]) calls on the same instance, with a '
+      'middleware that always fails once actually dispatched, all '
+      'succeed identically: none of them ever reaches that middleware',
+      () async {
+        final cli = _cliWithNoHelpAndAnAlwaysFailingMiddleware();
 
-      final first = await _runWith(cli, []);
-      final second = await _runWith(cli, []);
-      final third = await _runWith(cli, []);
+        final first = await _runWith(cli, []);
+        final second = await _runWith(cli, []);
+        final third = await _runWith(cli, []);
 
-      expect(first.exitCode, equals(ExitCode.ok));
-      expect(second.exitCode, equals(ExitCode.ok));
-      expect(third.exitCode, equals(ExitCode.ok));
-      expect(first.stdout, contains('other'));
-      expect(second.stdout, contains('other'));
-      expect(third.stdout, contains('other'));
-    });
+        expect(first.exitCode, equals(ExitCode.ok));
+        expect(second.exitCode, equals(ExitCode.ok));
+        expect(third.exitCode, equals(ExitCode.ok));
+        expect(first.stdout, contains('other'));
+        expect(second.stdout, contains('other'));
+        expect(third.stdout, contains('other'));
+      },
+    );
 
     test('a developer-registered help route is still dispatched on a bare '
         'invocation, on the first call and every one after it', () async {

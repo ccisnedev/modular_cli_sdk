@@ -4,6 +4,65 @@ All notable changes to this project will be documented in this file.
 The format loosely follows [Keep a Changelog](https://keepachangelog.com/)
 and the project adheres to [Semantic Versioning](https://semver.org/).
 
+## 0.13.0
+
+Issues [#59](https://github.com/ccisnedev/modular_cli_sdk/issues/59),
+[#25](https://github.com/ccisnedev/modular_cli_sdk/issues/25),
+[#43](https://github.com/ccisnedev/modular_cli_sdk/issues/43),
+[#54](https://github.com/ccisnedev/modular_cli_sdk/issues/54) and
+[#18](https://github.com/ccisnedev/modular_cli_sdk/issues/18).
+
+### Changed
+
+- **The plan is always shown under `--apply`**
+  ([#59](https://github.com/ccisnedev/modular_cli_sdk/issues/59)). Under
+  `--apply`, interactive or with `--autoapprove`, the SDK writes the plan
+  (the same text `--plan` prints) to stderr exactly once, before any step
+  runs, and `--quiet` does not hide it. `ConsoleApprover` only asks now; it no
+  longer prints the plan, and the `Approver` typedef is unchanged. Under
+  `--json` no plan text is written: the result object carries `plan`
+  (`PlanDocument.toJson()`), and so does the `details` of an
+  `approval-refused`, `step-failed` or post-approval `unexpected-error`
+  envelope, so stdout stays a single JSON document. `--plan` output is
+  unchanged. `package:modular_cli_sdk/testing.dart` gains `planOf(command)`,
+  which returns the command's `PlanDocument`
+
+### Fixed
+
+- **An unexpected throw no longer escapes `run()` as a stack trace**
+  ([#25](https://github.com/ccisnedev/modular_cli_sdk/issues/25)). Anything
+  a command or query throws that is not a `CommandException` (a
+  `SocketException`, a `FormatException`, a `TypeError`...) is now answered
+  like any other error: the thrown object's text on stderr, exit code `1`
+  (`ExitCode.genericError`), and under `--json` the usual error envelope with
+  the id `unexpected-error`. The stack trace is not printed unless the
+  environment variable `MODULAR_CLI_TRACE=1` is set, in which case it is
+  written to stderr. A throw while the plan is being worked out (`steps()`)
+  ends with `Nothing was changed.`; a throw after the plan was approved
+  (building the result) ends with `The plan had been approved, so part of it
+  may have been applied.` A step that throws inside `--apply` is unchanged
+  (`step-failed`)
+- **No double space in the usage line of a root route with a positional.**
+  A route registered at the root as `'<program>'` printed
+  `Usage: cx  [options] <program>`, because stripping the positionals out
+  of the route left an empty part that was still joined. Empty parts are
+  now left out: `Usage: cx [options] <program>`, and `Usage: [options]
+  <program>` when the CLI has no name. Every other usage line is unchanged
+- **`ExactlyOne` and `MutuallyExclusive` name a positional as `<name>`.**
+  Every field was rendered as `--name`, so a rejection named an option that
+  does not exist (`Choose one of: --program, --file, --stdin`, when
+  `program` is a positional). A positional now renders as `<name>` and an
+  option as `--name`, in declared order, in both the "choose" and the "got"
+  parts: `Choose one of: <program>, --file, --stdin`. Constraints over
+  options only, the `validation-failed` code, exit code 7 and `toJson()`
+  are unchanged. `CliConstraint` gains `checkWithin(present, positionals)`,
+  which defaults to `check`, so existing constraints keep working
+- **`pubspec.yaml` and the README no longer depend on the deleted
+  `macss-dev` organization or on relative links.** `repository`, `homepage`
+  and `issue_tracker` point at `github.com/ccisnedev/modular_cli_sdk`, and
+  the README's links to repository files are absolute GitHub URLs, because
+  pub.dev strips relative links instead of resolving them
+
 ## 0.11.0
 
 Issue [#52](https://github.com/macss-dev/modular_cli_sdk/issues/52).

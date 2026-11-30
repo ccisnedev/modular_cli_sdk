@@ -18,6 +18,7 @@ import 'help_command.dart';
 import 'help_renderer.dart';
 import 'input.dart';
 import 'invocation_outcome.dart';
+import 'trace.dart';
 import 'module_builder.dart';
 import 'output.dart';
 import 'plan.dart';
@@ -643,98 +644,103 @@ class ModularCli {
     io.IOSink? stderr,
     Map<String, String>? environment,
   }) {
-    return runWithInvocationOutcome(() async {
-      // Plugins are built first, so a `help` a plugin registers counts as
-      // the CLI's own when [_resolveHelpProvenance] classifies it below.
-      buildPlugins();
-      // Round-13 review findings 1 and 2: [_resolveHelpProvenance] is
-      // memoized, resolved once no matter how many times [run] itself is
-      // called. See its own doc comment for why re-deriving this per call,
-      // straight off [_catalog], was wrong on both counts round 12 left in
-      // place.
-      final helpProvenance = _resolveHelpProvenance();
-      final out = stdout ?? io.stdout;
-      final err = stderr ?? io.stderr;
+    return runWithEnvironment(
+      environment,
+      () => runWithInvocationOutcome(() async {
+        // Plugins are built first, so a `help` a plugin registers counts as
+        // the CLI's own when [_resolveHelpProvenance] classifies it below.
+        buildPlugins();
+        // Round-13 review findings 1 and 2: [_resolveHelpProvenance] is
+        // memoized, resolved once no matter how many times [run] itself is
+        // called. See its own doc comment for why re-deriving this per call,
+        // straight off [_catalog], was wrong on both counts round 12 left in
+        // place.
+        final helpProvenance = _resolveHelpProvenance();
+        final out = stdout ?? io.stdout;
+        final err = stderr ?? io.stderr;
 
-      // A bare invocation is a help request only when nothing else claims
-      // it: a CLI may register its own root route (a dashboard, a status
-      // screen), and bare `<cli>` is then that route, not a request for
-      // help.
-      //
-      // Round-12 review finding 2: two things besides a root route already
-      // answer a bare invocation on their own, and the old code, printing
-      // the built-in catalog directly whenever no root *route* existed,
-      // never gave either a chance to. A root *shortcut*
-      // (`shortcut('', target: 'status', ...)`) dispatches through this
-      // same router exactly as an ordinary route does (see
-      // [ModuleBuilder.shortcut]), but, by design, has no [_catalog] entry
-      // of its own, so [CommandCatalog.forRoute] alone can never see one:
-      // a bare invocation on a CLI whose only root registration is a
-      // shortcut still fell through to the catalog printer instead of
-      // dispatching to the shortcut's own target. And a developer's own
-      // `help` route, registered before this call ever runs, was bypassed
-      // outright: the old code never dispatched through the router at all
-      // when there was no root route, so the developer's own handler
-      // never ran for a bare invocation, a regression against
-      // `origin/main`'s own args-rewriting approach, which always let a
-      // bare invocation flow through ordinary dispatch instead of
-      // short-circuiting it.
-      //
-      // The fix is a real, three-way, declared order: a root route or
-      // root shortcut, when either is registered, answers the bare
-      // invocation exactly as any other invocation of it would (dispatch
-      // continues below, `args` unchanged); otherwise a `help` command,
-      // developer route or developer shortcut alike, registered before
-      // this call ever ran (round-13: [_HelpProvenance.developerRoute] or
-      // [_HelpProvenance.developerShortcut]) answers it instead (dispatch
-      // continues below with `['help']`, the very same word the router
-      // would resolve to for anyone typing it themselves); and only when
-      // neither exists at all ([_HelpProvenance.builtin]) does this fall
-      // back to printing the built-in catalog directly, exactly as
-      // before.
-      final hasRootRegistration =
-          _catalog.forRoute('') != null ||
-          _shortcutContractsByExactRoute.containsKey('');
-      final dispatchArgs = args.isEmpty && !hasRootRegistration
-          ? (helpProvenance == _HelpProvenance.builtin ? null : const ['help'])
-          : _rootAnswer(args);
+        // A bare invocation is a help request only when nothing else claims
+        // it: a CLI may register its own root route (a dashboard, a status
+        // screen), and bare `<cli>` is then that route, not a request for
+        // help.
+        //
+        // Round-12 review finding 2: two things besides a root route already
+        // answer a bare invocation on their own, and the old code, printing
+        // the built-in catalog directly whenever no root *route* existed,
+        // never gave either a chance to. A root *shortcut*
+        // (`shortcut('', target: 'status', ...)`) dispatches through this
+        // same router exactly as an ordinary route does (see
+        // [ModuleBuilder.shortcut]), but, by design, has no [_catalog] entry
+        // of its own, so [CommandCatalog.forRoute] alone can never see one:
+        // a bare invocation on a CLI whose only root registration is a
+        // shortcut still fell through to the catalog printer instead of
+        // dispatching to the shortcut's own target. And a developer's own
+        // `help` route, registered before this call ever runs, was bypassed
+        // outright: the old code never dispatched through the router at all
+        // when there was no root route, so the developer's own handler
+        // never ran for a bare invocation, a regression against
+        // `origin/main`'s own args-rewriting approach, which always let a
+        // bare invocation flow through ordinary dispatch instead of
+        // short-circuiting it.
+        //
+        // The fix is a real, three-way, declared order: a root route or
+        // root shortcut, when either is registered, answers the bare
+        // invocation exactly as any other invocation of it would (dispatch
+        // continues below, `args` unchanged); otherwise a `help` command,
+        // developer route or developer shortcut alike, registered before
+        // this call ever ran (round-13: [_HelpProvenance.developerRoute] or
+        // [_HelpProvenance.developerShortcut]) answers it instead (dispatch
+        // continues below with `['help']`, the very same word the router
+        // would resolve to for anyone typing it themselves); and only when
+        // neither exists at all ([_HelpProvenance.builtin]) does this fall
+        // back to printing the built-in catalog directly, exactly as
+        // before.
+        final hasRootRegistration =
+            _catalog.forRoute('') != null ||
+            _shortcutContractsByExactRoute.containsKey('');
+        final dispatchArgs = args.isEmpty && !hasRootRegistration
+            ? (helpProvenance == _HelpProvenance.builtin
+                  ? null
+                  : const ['help'])
+            : _rootAnswer(args);
 
-      if (dispatchArgs == null) {
-        out.writeln(
-          HelpRenderer(
-            _catalog,
-            programName: _programName,
-          ).renderCatalog(epilog: _helpEpilog),
-        );
-        return ExitCode.ok;
-      }
-
-      final exitCode = await _root.run(
-        dispatchArgs,
-        onReject: (rejection) => _handleRejection(rejection, out),
-        stdout: out,
-        stderr: err,
-        environment: environment,
-      );
-
-      if (exitCode != ExitCode.ok) {
-        final outcome = currentInvocationOutcome();
-        if (outcome.error != null) {
-          // Round-8 review finding 1: the process exit code this call is
-          // about to return is authoritative, not the recorded error's own
-          // exitCode. A middleware may legitimately remap a handler's
-          // result (a notFound turned into a genericError further up the
-          // chain, say) after recording that handler's own CommandException
-          // via next()'s nonzero return; the two exit codes then differ by
-          // design, not by bug, so this must render, never reject the
-          // mismatch. _renderRecordedError keeps the recorded id, message
-          // and extras, but stamps the envelope's own exitCode field with
-          // exitCode, the one actually being returned.
-          _renderRecordedError(outcome, err, exitCode);
+        if (dispatchArgs == null) {
+          out.writeln(
+            HelpRenderer(
+              _catalog,
+              programName: _programName,
+            ).renderCatalog(epilog: _helpEpilog),
+          );
+          return ExitCode.ok;
         }
-      }
-      return exitCode;
-    });
+
+        final exitCode = await _root.run(
+          dispatchArgs,
+          onReject: (rejection) => _handleRejection(rejection, out),
+          stdout: out,
+          stderr: err,
+          environment: environment,
+        );
+
+        if (exitCode != ExitCode.ok) {
+          final outcome = currentInvocationOutcome();
+          if (outcome.error != null) {
+            // Round-8 review finding 1: the process exit code this call is
+            // about to return is authoritative, not the recorded error's own
+            // exitCode. A middleware may legitimately remap a handler's
+            // result (a notFound turned into a genericError further up the
+            // chain, say) after recording that handler's own CommandException
+            // via next()'s nonzero return; the two exit codes then differ by
+            // design, not by bug, so this must render, never reject the
+            // mismatch. _renderRecordedError keeps the recorded id, message
+            // and extras, but stamps the envelope's own exitCode field with
+            // exitCode, the one actually being returned.
+            _renderRecordedError(outcome, err, exitCode);
+          }
+        }
+        return exitCode;
+      }),
+    );
   }
 
   /// Global options that may accompany a root `--help` or `--version`

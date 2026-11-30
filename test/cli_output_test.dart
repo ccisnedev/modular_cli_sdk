@@ -109,21 +109,24 @@ void main() {
       expect((parsed[0] as Map).containsKey('hidden'), isFalse);
     });
 
-    test('should record error for later JSON rendering instead of writing it', () async {
-      // JsonCliOutput.writeError no longer writes anything itself: it only
-      // records the error into the current invocation's own outcome, which
-      // ModularCli.run alone renders, exactly once, after the whole
-      // dispatch finishes (round-6 review findings 1 through 3).
-      await runWithInvocationOutcome(() async {
-        buildOutput().writeError(_sampleError());
+    test(
+      'should record error for later JSON rendering instead of writing it',
+      () async {
+        // JsonCliOutput.writeError no longer writes anything itself: it only
+        // records the error into the current invocation's own outcome, which
+        // ModularCli.run alone renders, exactly once, after the whole
+        // dispatch finishes (round-6 review findings 1 through 3).
+        await runWithInvocationOutcome(() async {
+          buildOutput().writeError(_sampleError());
 
-        final outcome = currentInvocationOutcome();
-        expect(outcome.error?.id, 'test-error');
-        expect(outcome.error?.message, 'Something failed');
-        expect(outcome.jsonMode, isTrue);
-      });
-      expect(stderrSink.output, isEmpty);
-    });
+          final outcome = currentInvocationOutcome();
+          expect(outcome.error?.id, 'test-error');
+          expect(outcome.error?.message, 'Something failed');
+          expect(outcome.jsonMode, isTrue);
+        });
+        expect(stderrSink.output, isEmpty);
+      },
+    );
 
     test('should suppress messages when quiet is true', () {
       buildOutput(isQuiet: true).writeMessage('hello');
@@ -171,19 +174,22 @@ void main() {
       expect(lines[1], contains('--'));
     });
 
-    test('should record error for later text rendering instead of writing it', () async {
-      // TextCliOutput.writeError no longer writes anything itself either:
-      // same reasoning as JsonCliOutput's own test above.
-      await runWithInvocationOutcome(() async {
-        buildOutput().writeError(_sampleError());
+    test(
+      'should record error for later text rendering instead of writing it',
+      () async {
+        // TextCliOutput.writeError no longer writes anything itself either:
+        // same reasoning as JsonCliOutput's own test above.
+        await runWithInvocationOutcome(() async {
+          buildOutput().writeError(_sampleError());
 
-        final outcome = currentInvocationOutcome();
-        expect(outcome.error?.id, 'test-error');
-        expect(outcome.error?.message, 'Something failed');
-        expect(outcome.jsonMode, isFalse);
-      });
-      expect(stderrSink.output, isEmpty);
-    });
+          final outcome = currentInvocationOutcome();
+          expect(outcome.error?.id, 'test-error');
+          expect(outcome.error?.message, 'Something failed');
+          expect(outcome.jsonMode, isFalse);
+        });
+        expect(stderrSink.output, isEmpty);
+      },
+    );
 
     test('should write message as plain text', () {
       buildOutput().writeMessage('Done.');

@@ -113,180 +113,160 @@ Future<({int exitCode, String stdout, String stderr})> _runWith(
 }
 
 void main() {
-  group(
-    'finding 1: contributions<T>() must not hand back a live, mutable, '
-    'uncast-checked view of the backing list',
-    () {
-      test(
-        'reading contributions back with a wider type than the extension '
-        'point was declared for throws instead of silently handing back a '
-        'view that lets a caller corrupt the real list with the wrong type',
-        () {
-          final cli =
-              ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-                ..plugin(
-                  _FakePlugin(
-                    id: 'owner',
-                    onSetup: (host) {
-                      host.declareExtensionPoint<String>('checks');
-                      host.contribute<String>('checks', 'a real contribution');
-                    },
-                  ),
-                )
-                ..plugin(
-                  _FakePlugin(
-                    id: 'attacker',
-                    requires: const ['owner'],
-                    onSetup: (host) {
-                      expect(
-                        () => host.contributions<Object?>('checks'),
-                        throwsA(
-                          isA<CliPluginError>().having(
-                            (e) => e.code,
-                            'code',
-                            'PLUGIN_EXTENSION_POINT_TYPE_MISMATCH',
-                          ),
+  group('finding 1: contributions<T>() must not hand back a live, mutable, '
+      'uncast-checked view of the backing list', () {
+    test(
+      'reading contributions back with a wider type than the extension '
+      'point was declared for throws instead of silently handing back a '
+      'view that lets a caller corrupt the real list with the wrong type',
+      () {
+        final cli =
+            ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+              ..plugin(
+                _FakePlugin(
+                  id: 'owner',
+                  onSetup: (host) {
+                    host.declareExtensionPoint<String>('checks');
+                    host.contribute<String>('checks', 'a real contribution');
+                  },
+                ),
+              )
+              ..plugin(
+                _FakePlugin(
+                  id: 'attacker',
+                  requires: const ['owner'],
+                  onSetup: (host) {
+                    expect(
+                      () => host.contributions<Object?>('checks'),
+                      throwsA(
+                        isA<CliPluginError>().having(
+                          (e) => e.code,
+                          'code',
+                          'PLUGIN_EXTENSION_POINT_TYPE_MISMATCH',
                         ),
-                      );
-                    },
-                  ),
-                );
+                      ),
+                    );
+                  },
+                ),
+              );
 
-          cli.buildPlugins();
-        },
-      );
+        cli.buildPlugins();
+      },
+    );
 
-      test(
-        'the list contributions<T>() returns cannot be cleared, added to, '
+    test('the list contributions<T>() returns cannot be cleared, added to, '
         'or have an element removed, so one plugin cannot erase or corrupt '
-        "what another plugin contributed",
-        () {
-          final cli =
-              ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-                ..plugin(
-                  _FakePlugin(
-                    id: 'owner',
-                    onSetup: (host) {
-                      host.declareExtensionPoint<String>('checks');
-                      host.contribute<String>('checks', 'first');
-                    },
-                  ),
-                )
-                ..plugin(
-                  _FakePlugin(
-                    id: 'reader',
-                    requires: const ['owner'],
-                    onSetup: (host) {
-                      final view = host.contributions<String>('checks');
-                      expect(view, ['first']);
-                      expect(() => view.add('injected'), throwsUnsupportedError);
-                      expect(() => view.clear(), throwsUnsupportedError);
-                      expect(
-                        () => view.removeAt(0),
-                        throwsUnsupportedError,
-                      );
-                    },
-                  ),
-                );
-
-          cli.buildPlugins();
-        },
-      );
-
-      test(
-        'reading contributions for an extension point nothing declared '
-        'still fails the same way contribute<T> itself already does',
-        () {
-          final cli =
-              ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
-                ..plugin(
-                  _FakePlugin(
-                    id: 'reader',
-                    onSetup: (host) {
-                      expect(
-                        () => host.contributions<String>('never-declared'),
-                        throwsA(
-                          isA<CliPluginError>().having(
-                            (e) => e.code,
-                            'code',
-                            'PLUGIN_EXTENSION_POINT_UNDECLARED',
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-
-          cli.buildPlugins();
-        },
-      );
-    },
-  );
-
-  group(
-    "finding 2: a help command a plugin registers during buildPlugins() "
-    "counts as the CLI's own",
-    () {
-      ModularCli cliWithAPluginRegisteredHelp() {
-        final cli = ModularCli(
-          suggestionDistance: 2,
-          name: 'x',
-          version: '1.0.0',
-        );
-        cli.plugin(
+        "what another plugin contributed", () {
+      final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+        ..plugin(
           _FakePlugin(
-            id: 'help-plugin',
-            onSetup: (host) => host.registerQuery<_MarkerInput, _MarkerOutput>(
-              'help',
-              (req) => _MarkerQuery('plugin-help-ran'),
-              globals: true,
-              contract: CliContract.none,
-            ),
+            id: 'owner',
+            onSetup: (host) {
+              host.declareExtensionPoint<String>('checks');
+              host.contribute<String>('checks', 'first');
+            },
+          ),
+        )
+        ..plugin(
+          _FakePlugin(
+            id: 'reader',
+            requires: const ['owner'],
+            onSetup: (host) {
+              final view = host.contributions<String>('checks');
+              expect(view, ['first']);
+              expect(() => view.add('injected'), throwsUnsupportedError);
+              expect(() => view.clear(), throwsUnsupportedError);
+              expect(() => view.removeAt(0), throwsUnsupportedError);
+            },
           ),
         );
-        return cli;
-      }
 
-      test(
-        "a bare invocation, and an explicit `help`, both dispatch to the "
-        "plugin's own help handler, never the SDK's built-in catalog",
-        () async {
-          final bare = await _runWith(cliWithAPluginRegisteredHelp(), []);
-          expect(bare.exitCode, equals(ExitCode.ok));
-          expect(bare.stdout, contains('plugin-help-ran'));
+      cli.buildPlugins();
+    });
 
-          final explicit = await _runWith(cliWithAPluginRegisteredHelp(), [
+    test('reading contributions for an extension point nothing declared '
+        'still fails the same way contribute<T> itself already does', () {
+      final cli = ModularCli(suggestionDistance: 2, name: 'x', version: '1.0.0')
+        ..plugin(
+          _FakePlugin(
+            id: 'reader',
+            onSetup: (host) {
+              expect(
+                () => host.contributions<String>('never-declared'),
+                throwsA(
+                  isA<CliPluginError>().having(
+                    (e) => e.code,
+                    'code',
+                    'PLUGIN_EXTENSION_POINT_UNDECLARED',
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+
+      cli.buildPlugins();
+    });
+  });
+
+  group("finding 2: a help command a plugin registers during buildPlugins() "
+      "counts as the CLI's own", () {
+    ModularCli cliWithAPluginRegisteredHelp() {
+      final cli = ModularCli(
+        suggestionDistance: 2,
+        name: 'x',
+        version: '1.0.0',
+      );
+      cli.plugin(
+        _FakePlugin(
+          id: 'help-plugin',
+          onSetup: (host) => host.registerQuery<_MarkerInput, _MarkerOutput>(
             'help',
-          ]);
-          expect(explicit.exitCode, equals(ExitCode.ok));
-          expect(explicit.stdout, contains('plugin-help-ran'));
-        },
+            (req) => _MarkerQuery('plugin-help-ran'),
+            globals: true,
+            contract: CliContract.none,
+          ),
+        ),
       );
+      return cli;
+    }
 
-      test(
-        "the SDK never registers its own built-in help on top of the "
+    test(
+      "a bare invocation, and an explicit `help`, both dispatch to the "
+      "plugin's own help handler, never the SDK's built-in catalog",
+      () async {
+        final bare = await _runWith(cliWithAPluginRegisteredHelp(), []);
+        expect(bare.exitCode, equals(ExitCode.ok));
+        expect(bare.stdout, contains('plugin-help-ran'));
+
+        final explicit = await _runWith(cliWithAPluginRegisteredHelp(), [
+          'help',
+        ]);
+        expect(explicit.exitCode, equals(ExitCode.ok));
+        expect(explicit.stdout, contains('plugin-help-ran'));
+      },
+    );
+
+    test("the SDK never registers its own built-in help on top of the "
         "plugin's, across repeated run() calls on the same instance, and "
-        "the catalog only ever holds one `help` entry",
-        () async {
-          final cli = cliWithAPluginRegisteredHelp();
+        "the catalog only ever holds one `help` entry", () async {
+      final cli = cliWithAPluginRegisteredHelp();
 
-          final first = await _runWith(cli, ['help']);
-          final second = await _runWith(cli, ['help']);
-          final third = await _runWith(cli, []);
+      final first = await _runWith(cli, ['help']);
+      final second = await _runWith(cli, ['help']);
+      final third = await _runWith(cli, []);
 
-          expect(first.exitCode, equals(ExitCode.ok));
-          expect(first.stdout, contains('plugin-help-ran'));
-          expect(second.exitCode, equals(ExitCode.ok));
-          expect(second.stdout, contains('plugin-help-ran'));
-          expect(third.exitCode, equals(ExitCode.ok));
-          expect(third.stdout, contains('plugin-help-ran'));
+      expect(first.exitCode, equals(ExitCode.ok));
+      expect(first.stdout, contains('plugin-help-ran'));
+      expect(second.exitCode, equals(ExitCode.ok));
+      expect(second.stdout, contains('plugin-help-ran'));
+      expect(third.exitCode, equals(ExitCode.ok));
+      expect(third.stdout, contains('plugin-help-ran'));
 
-          expect(
-            cli.catalog.commands.where((c) => c.name == 'help').length,
-            equals(1),
-          );
-        },
+      expect(
+        cli.catalog.commands.where((c) => c.name == 'help').length,
+        equals(1),
       );
-    },
-  );
+    });
+  });
 }
